@@ -1,5 +1,6 @@
 import type { Config, Context } from "@netlify/functions";
-import { and, desc, eq, gt, gte } from "drizzle-orm";
+import { and, eq, gte } from "drizzle-orm";
+import { recentMessages } from "../../db/chat.js";
 import { db } from "../../db/index.js";
 import { messages } from "../../db/schema.js";
 import { currentUser, displayName, isSameOrigin } from "../../lib/auth.js";
@@ -22,7 +23,7 @@ export default async (req: Request, context: Context) => {
 
   if (req.method === "GET") {
     const after = Math.max(0, parseInt(new URL(req.url).searchParams.get("after") || "0", 10) || 0);
-    const rows = await db.select().from(messages).where(gt(messages.id, after)).orderBy(desc(messages.id)).limit(50);
+    const rows = await recentMessages(after);
     return Response.json(
       { latest: rows.length ? rows[0].id : after, html: rows.map(renderMessage).join("") },
       { headers: { "cache-control": "no-store" } },
