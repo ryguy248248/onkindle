@@ -104,3 +104,22 @@ button.pixel:focus { outline: 2px dashed #000; outline-offset: -3px; box-shadow:
 .pixel-actions button[type="button"] { background: #fff; color: #000; }
 .pixel-actions button:disabled { border-color: #aaa; color: #666; }
 .pixel-remove { margin-top: 20px; }
+
+.role-badge {
+  display: inline-block;
+  padding: 1px 5px;
+  margin-left: 4px;
+  border: 1px solid;
+  font: bold 12px/1.4 monospace;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+.mod-link { margin-left: 8px; }
+.role-directory { margin: 22px 0 4px; font-size: 18px; }
+.role-list { padding: 0; margin: 0; list-style: none; border-top: 2px solid; }
+.role-list li { padding: 10px 0; border-bottom: 1px solid; }
+.role-account { overflow-wrap: break-word; }
+.role-form label { display: inline-block; margin: 4px 12px 0 0; padding: 4px 0; font-size: 16px; cursor: pointer; }
+.role-form input[type="checkbox"] { display: inline-block; width: auto; padding: 0; margin: 0; vertical-align: middle; -webkit-appearance: checkbox; }
+.role-form button { margin: 4px 0 0; padding: 5px 10px; font-size: 16px; }
+.role-pages { margin-top: 12px; font-size: 16px; }
