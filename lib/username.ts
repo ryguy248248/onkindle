@@ -11,3 +11,9 @@ export function isValidUsername(username: string): boolean {
 export function usernameToEmail(username: string): string {
   return `${username.toLowerCase()}@${USER_DOMAIN}`;
 }
+
+export function chatUsername(email: string | undefined): string | null {
+  const [username, domain] = (email ?? "").toLowerCase().split("@");
+  return domain === USER_DOMAIN && email?.toLowerCase() === usernameToEmail(username) && isValidUsername(username)
+    ? username : null;
+}

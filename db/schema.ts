@@ -11,3 +11,8 @@ export const messages = pgTable(
   },
   (t) => [index("messages_created_at_idx").on(t.createdAt)],
 );
+
+export const profiles = pgTable("profiles", {
+  userId: text("user_id").primaryKey(),
+  avatar: text().notNull(),
+});

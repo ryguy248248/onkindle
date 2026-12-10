@@ -72,3 +72,54 @@ button.link {
 .text { word-wrap: break-word; overflow-wrap: break-word; }
 .empty { padding: 16px 0; font-style: italic; }
 .hint { font-size: 16px; margin: 4px 0 0; }
+
+.avatar { vertical-align: middle; border: 1px solid #000; background: #fff; }
+.msg .avatar { width: 24px; height: 24px; }
+.shade-0 { background: #fff; }
+.shade-1 { background: #ccc; fill: #ccc; }
+.shade-2 { background: #666; fill: #666; }
+.shade-3 { background: #000; fill: #000; }
+.pixel-editor[hidden] { display: none; }
+.pixel-editor { max-width: 420px; }
+.pixel-palette button, .pixel-actions button { margin: 8px 4px 0 0; padding: 6px 9px; font-size: 16px; }
+.pixel-palette .shade-0, .pixel-palette .shade-1 { color: #000; }
+.pixel-palette button[aria-pressed="true"] { outline: 2px solid #000; outline-offset: 2px; }
+.pixel-palette button[aria-pressed="true"]:focus { outline-style: dashed; }
+.pixel-grid { margin: 12px 0 0; border: 1px solid #000; }
+.pixel-row { line-height: 0; font-size: 0; }
+button.pixel {
+  display: inline-block;
+  vertical-align: top;
+  box-sizing: border-box;
+  width: 6.25%;
+  height: 0;
+  min-height: 0;
+  padding: 6.25% 0 0;
+  margin: 0;
+  border: 0;
+  box-shadow: inset -1px -1px #aaa;
+  cursor: crosshair;
+}
+button.pixel:focus { outline: 2px dashed #000; outline-offset: -3px; box-shadow: inset 0 0 0 4px #fff; }
+.pixel-actions button[type="button"] { background: #fff; color: #000; }
+.pixel-actions button:disabled { border-color: #aaa; color: #666; }
+.pixel-remove { margin-top: 20px; }
+
+.role-badge {
+  display: inline-block;
+  padding: 1px 5px;
+  margin-left: 4px;
+  border: 1px solid;
+  font: bold 12px/1.4 monospace;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+.mod-link { margin-left: 8px; }
+.role-directory { margin: 22px 0 4px; font-size: 18px; }
+.role-list { padding: 0; margin: 0; list-style: none; border-top: 2px solid; }
+.role-list li { padding: 10px 0; border-bottom: 1px solid; }
+.role-account { overflow-wrap: break-word; }
+.role-form label { display: inline-block; margin: 4px 12px 0 0; padding: 4px 0; font-size: 16px; cursor: pointer; }
+.role-form input[type="checkbox"] { display: inline-block; width: auto; padding: 0; margin: 0; vertical-align: middle; -webkit-appearance: checkbox; }
+.role-form button { margin: 4px 0 0; padding: 5px 10px; font-size: 16px; }
+.role-pages { margin-top: 12px; font-size: 16px; }

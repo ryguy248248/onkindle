@@ -1,10 +1,10 @@
 import type { Config, Context } from "@netlify/functions";
-import { desc } from "drizzle-orm";
-import { db } from "../../db/index.js";
-import { messages } from "../../db/schema.js";
+import { profileAvatar, recentMessages } from "../../db/chat.js";
 import { currentUser, displayName } from "../../lib/auth.js";
+import { renderAvatar } from "../../lib/avatar.js";
 import { escapeHtml, notice, page } from "../../lib/html.js";
 import { renderMessage } from "../../lib/render.js";
+import { isOwner, namedRoles } from "../../lib/roles.js";
 
 const NOTICES: Record<string, [string, "ok" | "error"]> = {
   "bad-login": ["Wrong username or password.", "error"],
@@ -18,6 +18,8 @@ const NOTICES: Record<string, [string, "ok" | "error"]> = {
   "empty": ["Type a message first.", "error"],
   "too-long": ["Messages can be up to 500 characters.", "error"],
   "slow-down": ["Slow down a little — wait a few seconds between messages.", "error"],
+  "avatar-saved": ["Profile picture saved.", "ok"],
+  "avatar-removed": ["Profile picture removed.", "ok"],
 };
 
 function noticeFor(url: URL): string {
@@ -57,13 +59,17 @@ export default async (req: Request, context: Context) => {
   const user = await currentUser();
   if (!user) return loginPage(url);
 
-  const recent = await db.select().from(messages).orderBy(desc(messages.id)).limit(50);
+  const [recent, avatar] = await Promise.all([recentMessages(), profileAvatar(user.id)]);
   const latestId = recent.length ? recent[0].id : 0;
+  const roles = namedRoles(user.roles);
 
   return page(
     "Chat · onkindle",
-    `<div class="bar"><span>Chatting as <strong>${escapeHtml(displayName(user))}</strong></span>
+    `<div class="bar"><span><a href="/profile">${renderAvatar(avatar)} Edit profile picture</a></span>
 <form method="post" action="/auth/logout" class="inline"><button type="submit" class="link">Log out</button></form></div>
+<p class="hint">Chatting as <strong>${escapeHtml(displayName(user))}</strong>
+${roles.map((role) => `<span class="role-badge">${role}</span>`).join(" ")}
+${isOwner(user.roles) ? '<a class="mod-link" href="/moderation">Mod panel</a>' : ""}</p>
 ${noticeFor(url)}
 <form id="send" method="post" action="/api/messages" class="send">
 <label for="body" class="sr">Message</label>
