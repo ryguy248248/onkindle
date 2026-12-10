@@ -1,4 +1,29 @@
+import type { Context } from "@netlify/functions";
 import { getUser, refreshSession, type User } from "@netlify/identity";
+
+const AUTH_FORM_COOKIE = "__Host-onkindle-auth";
+const AUTH_FORM_TOKEN = /^[a-f0-9-]{36}$/;
+
+export function authFormToken(context: Context): string {
+  const existing = context.cookies.get(AUTH_FORM_COOKIE);
+  if (existing && AUTH_FORM_TOKEN.test(existing)) return existing;
+
+  const token = crypto.randomUUID();
+  context.cookies.set({ name: AUTH_FORM_COOKIE, value: token, path: "/", secure: true, httpOnly: true, sameSite: "Strict" });
+  return token;
+}
+
+export function isAuthFormRequest(req: Request, context: Context, form: FormData): boolean {
+  if (isSameOrigin(req)) return true;
+
+  const origin = req.headers.get("origin");
+  const fetchSite = req.headers.get("sec-fetch-site");
+  if ((origin && origin !== "null") || req.headers.has("referer")) return false;
+  if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") return false;
+
+  const token = context.cookies.get(AUTH_FORM_COOKIE);
+  return !!token && AUTH_FORM_TOKEN.test(token) && form.get("auth_token") === token;
+}
 
 // Same-origin check for form posts. Uses Origin when the browser sends it and
 // falls back to Referer, since some older e-reader browsers omit Origin.

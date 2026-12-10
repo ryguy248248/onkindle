@@ -2,7 +2,7 @@ import type { Config, Context } from "@netlify/functions";
 import { desc } from "drizzle-orm";
 import { db } from "../../db/index.js";
 import { messages } from "../../db/schema.js";
-import { currentUser, displayName } from "../../lib/auth.js";
+import { authFormToken, currentUser, displayName } from "../../lib/auth.js";
 import { escapeHtml, notice, page } from "../../lib/html.js";
 import { renderMessage } from "../../lib/render.js";
 
@@ -10,6 +10,7 @@ const NOTICES: Record<string, [string, "ok" | "error"]> = {
   "bad-login": ["Wrong username or password.", "error"],
   "bad-username": ["Usernames are 3–20 letters, numbers or underscores.", "error"],
   "short-password": ["Passwords need at least 6 characters.", "error"],
+  "long-password": ["That password is too long. Choose a shorter password.", "error"],
   "username-taken": ["That username is taken. Try another one.", "error"],
   "signup-failed": ["Could not create the account. Please try again.", "error"],
   "created": ["Account created. Log in with your username and password.", "ok"],
@@ -25,13 +26,14 @@ function noticeFor(url: URL): string {
   return entry ? notice(entry[0], entry[1]) : "";
 }
 
-function loginPage(url: URL): Response {
+function loginPage(url: URL, tokenField: string): Response {
   return page(
     "onkindle chat",
     `<p class="lede">A live chat room made for the Kindle browser. Log in or create an account to join.</p>
 ${noticeFor(url)}
 <h2>Log in</h2>
 <form method="post" action="/auth/login">
+${tokenField}
 <label for="l-user">Username</label>
 <input id="l-user" name="username" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" required>
 <label for="l-pass">Password</label>
@@ -41,11 +43,12 @@ ${noticeFor(url)}
 <hr>
 <h2>Create an account</h2>
 <form method="post" action="/auth/signup">
+${tokenField}
 <label for="s-user">Username</label>
 <input id="s-user" name="username" type="text" minlength="3" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" autocomplete="username" autocapitalize="off" autocorrect="off" required>
 <p class="hint">3–20 letters, numbers or underscores.</p>
 <label for="s-pass">Password</label>
-<input id="s-pass" name="password" type="password" autocomplete="new-password" minlength="6" required>
+<input id="s-pass" name="password" type="password" autocomplete="new-password" minlength="6" maxlength="72" required>
 <p class="hint">At least 6 characters.</p>
 <button type="submit">Create account</button>
 </form>`,
@@ -55,7 +58,8 @@ ${noticeFor(url)}
 export default async (req: Request, context: Context) => {
   const url = new URL(req.url);
   const user = await currentUser();
-  if (!user) return loginPage(url);
+  const tokenField = `<input type="hidden" name="auth_token" value="${escapeHtml(authFormToken(context))}">`;
+  if (!user) return loginPage(url, tokenField);
 
   const recent = await db.select().from(messages).orderBy(desc(messages.id)).limit(50);
   const latestId = recent.length ? recent[0].id : 0;
@@ -63,7 +67,7 @@ export default async (req: Request, context: Context) => {
   return page(
     "Chat · onkindle",
     `<div class="bar"><span>Chatting as <strong>${escapeHtml(displayName(user))}</strong></span>
-<form method="post" action="/auth/logout" class="inline"><button type="submit" class="link">Log out</button></form></div>
+<form method="post" action="/auth/logout" class="inline">${tokenField}<button type="submit" class="link">Log out</button></form></div>
 ${noticeFor(url)}
 <form id="send" method="post" action="/api/messages" class="send">
 <label for="body" class="sr">Message</label>

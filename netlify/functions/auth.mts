@@ -1,10 +1,11 @@
 import type { Config, Context } from "@netlify/functions";
 import { AuthError, admin, login, logout } from "@netlify/identity";
-import { isSameOrigin } from "../../lib/auth.js";
+import { isAuthFormRequest } from "../../lib/auth.js";
 import { redirect } from "../../lib/html.js";
 import { isValidUsername, usernameToEmail } from "../../lib/username.js";
 
 const MIN_PASSWORD_LENGTH = 6;
+const MAX_PASSWORD_BYTES = 72;
 
 function credentials(form: FormData): { username: string; password: string } {
   return {
@@ -30,15 +31,17 @@ async function handleSignup(form: FormData): Promise<Response> {
   if (!username || !password) return redirect("/?n=missing");
   if (!isValidUsername(username)) return redirect("/?n=bad-username");
   if (password.length < MIN_PASSWORD_LENGTH) return redirect("/?n=short-password");
+  if (new TextEncoder().encode(password).length > MAX_PASSWORD_BYTES) return redirect("/?n=long-password");
 
   const email = usernameToEmail(username);
   try {
     // Admin-created users are confirmed immediately, so no email is involved.
     await admin.createUser({ email, password, data: { user_metadata: { full_name: username } } });
   } catch (error) {
-    if (error instanceof AuthError && (error.status === 422 || /already|exists|registered/i.test(error.message))) {
+    if (error instanceof AuthError && /already.*(?:registered|exists|in use|taken)/i.test(error.message)) {
       return redirect("/?n=username-taken");
     }
+    console.warn("Identity account creation failed", error instanceof AuthError ? error.status ?? "no status" : "unexpected error");
     return redirect("/?n=signup-failed");
   }
 
@@ -52,9 +55,11 @@ async function handleSignup(form: FormData): Promise<Response> {
 
 export default async (req: Request, context: Context) => {
   if (req.method !== "POST") return redirect("/");
-  if (!isSameOrigin(req)) return redirect("/?n=forbidden");
 
   const action = new URL(req.url).pathname.replace(/^\/auth\//, "");
+  const form = await req.formData().catch(() => null);
+  if (!form || !isAuthFormRequest(req, context, form)) return redirect("/?n=forbidden");
+
   if (action === "logout") {
     try {
       await logout();
@@ -64,7 +69,6 @@ export default async (req: Request, context: Context) => {
     return redirect("/");
   }
 
-  const form = await req.formData();
   if (action === "login") return handleLogin(form);
   if (action === "signup") return handleSignup(form);
   return redirect("/");
