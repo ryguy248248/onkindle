@@ -15,6 +15,14 @@ interface UserRow {
   roles: string[];
 }
 
+interface UpdateRow {
+  id: number;
+  title: string;
+  body: string;
+  created_at: number;
+  updated_at: number;
+}
+
 const ONLINE_WINDOW_MS = 90 * 1000;
 
 const NOTICES: Record<string, [string, "ok" | "error"]> = {
@@ -96,9 +104,45 @@ function noticeFor(url: URL): string {
   return entry ? notice(entry[0], entry[1]) : "";
 }
 
+function updateDate(timestamp: number): string {
+  return new Date(timestamp).toISOString().replace("T", " ").slice(0, 16) + " UTC";
+}
+
+function updateEntry(entry: UpdateRow, canEdit: boolean): string {
+  const edited = entry.updated_at > entry.created_at
+    ? ` · Edited ${escapeHtml(updateDate(entry.updated_at))}`
+    : "";
+  const editor = canEdit
+    ? `<details class="update-edit">
+<summary>Edit or delete</summary>
+<form method="post" action="/updates">
+<input type="hidden" name="action" value="save">
+<input type="hidden" name="id" value="${entry.id}">
+<label>Title <input name="title" type="text" maxlength="120" value="${escapeHtml(entry.title)}" required></label>
+<label>Details <textarea name="body" maxlength="5000" rows="6" required>${escapeHtml(entry.body)}</textarea></label>
+<button type="submit">Save changes</button>
+</form>
+<form method="post" action="/updates">
+<input type="hidden" name="action" value="delete">
+<input type="hidden" name="id" value="${entry.id}">
+<button type="submit" class="secondary">Delete update</button>
+</form>
+</details>`
+    : "";
+  return `<li class="update-entry">
+<article>
+<h3>${escapeHtml(entry.title)}</h3>
+<p class="update-body">${escapeHtml(entry.body)}</p>
+<p class="hint">Posted ${escapeHtml(updateDate(entry.created_at))}${edited}</p>
+</article>
+${editor}
+</li>`;
+}
+
 function loginPage(url: URL): Response {
   const body =
     el("p", 'class="lede"', "A live chat room made for the Kindle browser. Log in or create an account to join.") +
+    el("p", 'class="hint"', el("a", 'href="/updates"', "Read site updates")) +
     noticeFor(url) +
     el("h2", "", "Log in") +
     el("form", 'method="post" action="/auth/login"',
@@ -217,6 +261,7 @@ export default {
 el("form", 'method="post" action="/auth/logout" class="inline"', el("button", 'type="submit" class="link"', "Log out"))
 ) +
 el("p", 'class="hint"', "Chatting as " + el("strong", "", escapeHtml(user.username)) + " " + roleBadges + " " + modLink) +
+el("p", 'class="hint"', el("a", 'href="/updates"', "Site updates")) +
 noticeFor(url) +
 el("form", 'id="send" method="post" action="/api/messages" class="send"',
 el("label", 'for="body" class="sr"', "Message") +
@@ -311,6 +356,88 @@ el("button", 'type="submit" name="action" value="remove" class="secondary"', "Re
 )
 );
 return page("Profile picture · onkindle", html, el("script", 'src="/profile.js" defer', ""));
+}
+if (path === "/updates") {
+if (req.method !== "GET" && req.method !== "POST") {
+return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, POST" } });
+}
+const canEdit = user !== null && isOwner(user.roles);
+if (req.method === "POST") {
+if (!canEdit) return new Response("Only the chat owner can manage updates.", { status: 403 });
+if (!isSameOrigin(req)) return new Response("Forbidden", { status: 403 });
+if (!req.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded")) {
+return new Response("Unsupported form type", { status: 415 });
+}
+
+const form = await req.formData();
+const action = String(form.get("action") || "");
+if (action === "delete") {
+const idValue = String(form.get("id") || "");
+if (!/^[1-9]\d*$/.test(idValue) || !Number.isSafeInteger(Number(idValue))) {
+return redirect("/updates?n=invalid");
+}
+await env.DB.prepare("DELETE FROM updates WHERE id = ?").bind(Number(idValue)).run();
+return redirect("/updates?n=deleted");
+}
+
+if (action === "create" || action === "save") {
+const titleValue = form.get("title");
+const bodyValue = form.get("body");
+if (typeof titleValue !== "string" || typeof bodyValue !== "string") {
+return redirect("/updates?n=invalid");
+}
+const title = titleValue.trim();
+const body = bodyValue.trim();
+if (!title || title.length > 120 || !body || body.length > 5000) {
+return redirect("/updates?n=invalid");
+}
+
+if (action === "create") {
+const now = Date.now();
+await env.DB.prepare("INSERT INTO updates (title, body, created_at, updated_at) VALUES (?, ?, ?, ?)")
+.bind(title, body, now, now).run();
+return redirect("/updates?n=created");
+}
+
+const idValue = String(form.get("id") || "");
+if (!/^[1-9]\d*$/.test(idValue) || !Number.isSafeInteger(Number(idValue))) {
+return redirect("/updates?n=invalid");
+}
+await env.DB.prepare("UPDATE updates SET title = ?, body = ?, updated_at = ? WHERE id = ?")
+.bind(title, body, Date.now(), Number(idValue)).run();
+return redirect("/updates?n=saved");
+}
+return redirect("/updates?n=invalid");
+}
+
+const result = url.searchParams.get("n");
+const feedback = result === "created" ? notice("Update published.")
+  : result === "saved" ? notice("Update saved.")
+  : result === "deleted" ? notice("Update deleted.")
+  : result === "invalid" ? notice("Check the title and details, then try again.", "error")
+  : "";
+const createForm = canEdit
+  ? `<h3 class="role-directory">Post an update</h3>
+<form method="post" action="/updates" class="update-form">
+<input type="hidden" name="action" value="create">
+<label>Title <input name="title" type="text" maxlength="120" required></label>
+<label>Details <textarea name="body" maxlength="5000" rows="6" required></textarea></label>
+<p class="hint">Plain text only; up to 5,000 characters.</p>
+<button type="submit">Publish update</button>
+</form>`
+  : "";
+const { results } = await env.DB.prepare(
+  "SELECT id, title, body, created_at, updated_at FROM updates ORDER BY created_at DESC, id DESC LIMIT 100"
+).all<UpdateRow>();
+const entries = results.map((entry) => updateEntry(entry, canEdit)).join("");
+const html =
+el("p", 'class="hint"', el("a", 'href="/"', "Back to chat")) +
+el("h2", "", "Site updates") +
+el("p", 'class="lede"', "News and changes to onkindle.") +
+feedback +
+createForm +
+(entries ? `<ul class="update-list">${entries}</ul>` : '<p class="hint">No updates have been posted yet.</p>');
+return page("Site updates · onkindle", html);
 }
 if (path === "/moderation") {
 if (!user) return redirect("/");
