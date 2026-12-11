@@ -12,5 +12,13 @@
       "database_name": "onkindle-db",
       "database_id": "2e1dc954-1147-40d7-bf74-da2a384b3eac"
     }
-  ]
+  ],
+  "previews": {
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_id": "2e1dc954-1147-40d7-bf74-da2a384b3eac"
+      }
+    ]
+  }
 }
