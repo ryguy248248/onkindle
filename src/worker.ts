@@ -15,6 +15,8 @@ interface UserRow {
   roles: string[];
 }
 
+const ONLINE_WINDOW_MS = 90 * 1000;
+
 const NOTICES: Record<string, [string, "ok" | "error"]> = {
   "bad-login": ["Wrong username or password.", "error"],
   "bad-username": ["Usernames are 3–20 letters, numbers or underscores.", "error"],
@@ -222,9 +224,27 @@ voidEl("input", 'id="body" name="body" type="text" maxlength="500" autocomplete=
 el("button", 'type="submit"', "Send")
 ) +
 el("p", 'class="status" id="status"', "Newest messages are at the top. " + el("a", 'href="/"', "Refresh")) +
+el("p", 'class="status online-counter"', "Online now: " + el("span", 'id="online-count"', "…")) +
 el("ul", 'id="messages" class="messages" data-latest="' + latestId + '"', listHtml);
 const head = el("noscript", "", voidEl("meta", 'http-equiv="refresh" content="30"')) + el("script", 'src="/chat.js" defer', "");
 return page("Chat · onkindle", html, head);
+}
+if (path === "/api/online") {
+if (!user) return Response.json({ error: "unauthorized" }, { status: 401 });
+if (req.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { Allow: "POST" } });
+if (!isSameOrigin(req)) return new Response("Forbidden", { status: 403 });
+
+const now = Date.now();
+await env.DB.prepare(
+  "INSERT INTO online_users (user_id, last_seen) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET last_seen = excluded.last_seen"
+).bind(user.id, now).run();
+await env.DB.prepare("DELETE FROM online_users WHERE last_seen < ?").bind(now - ONLINE_WINDOW_MS).run();
+const count = await env.DB.prepare("SELECT COUNT(*) AS count FROM online_users WHERE last_seen >= ?")
+  .bind(now - ONLINE_WINDOW_MS).first<{ count: number }>();
+return Response.json(
+  { online: count?.count ?? 0 },
+  { headers: { "cache-control": "no-store" } },
+);
 }
 if (path === "/api/messages") {
 const wantsJson = (req.headers.get("accept") || "").includes("application/json");
