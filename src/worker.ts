@@ -1,4 +1,3 @@
-
 import { avatarPalette, avatarSize, blankAvatar, isAvatar, renderAvatar } from "../lib/avatar.js";
 import { escapeHtml, notice, page, redirect } from "../lib/html.js";
 import { renderMessage } from "../lib/render.js";
@@ -31,6 +30,18 @@ const NOTICES: Record<string, [string, "ok" | "error"]> = {
   "avatar-saved": ["Profile picture saved.", "ok"],
   "avatar-removed": ["Profile picture removed.", "ok"],
 };
+
+function el(tag: string, attrs: string, inner: string): string {
+  const lt = String.fromCharCode(60);
+  const gt = String.fromCharCode(62);
+  return lt + tag + (attrs ? " " + attrs : "") + gt + inner + lt + "/" + tag + gt;
+}
+
+function voidEl(tag: string, attrs: string): string {
+  const lt = String.fromCharCode(60);
+  const gt = String.fromCharCode(62);
+  return lt + tag + (attrs ? " " + attrs : "") + gt;
+}
 
 function isSameOrigin(req: Request): boolean {
   const self = new URL(req.url).origin;
@@ -69,7 +80,7 @@ async function createSessionCookie(userId: string, env: Env): Promise<string> {
   const token = crypto.randomUUID();
   const expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1000;
   await env.DB.prepare("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)").bind(token, userId, expiresAt).run();
-  return `ok_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`;
+  return "ok_session=" + token + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000";
 }
 
 function withCookie(res: Response, cookie: string): Response {
@@ -84,30 +95,29 @@ function noticeFor(url: URL): string {
 }
 
 function loginPage(url: URL): Response {
-  return page(
-    "onkindle chat",
-    `<p class="lede">A live chat room made for the Kindle browser. Log in or create an account to join.</p>
-${noticeFor(url)}
-<h2>Log in</h2>
-<form method="post" action="/auth/login">
-<label for="l-user">Username</label>
-<input id="l-user" name="username" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" required>
-<label for="l-pass">Password</label>
-<input id="l-pass" name="password" type="password" autocomplete="current-password" required>
-<button type="submit">Log in</button>
-</form>
-<hr>
-<h2>Create an account</h2>
-<form method="post" action="/auth/signup">
-<label for="s-user">Username</label>
-<input id="s-user" name="username" type="text" minlength="3" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" autocomplete="username" autocapitalize="off" autocorrect="off" required>
-<p class="hint">3–20 letters, numbers or underscores.</p>
-<label for="s-pass">Password</label>
-<input id="s-pass" name="password" type="password" autocomplete="new-password" minlength="6" required>
-<p class="hint">At least 6 characters.</p>
-<button type="submit">Create account</button>
-</form>`
-  );
+  const body =
+    el("p", 'class="lede"', "A live chat room made for the Kindle browser. Log in or create an account to join.") +
+    noticeFor(url) +
+    el("h2", "", "Log in") +
+    el("form", 'method="post" action="/auth/login"',
+      el("label", 'for="l-user"', "Username") +
+      voidEl("input", 'id="l-user" name="username" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" required') +
+      el("label", 'for="l-pass"', "Password") +
+      voidEl("input", 'id="l-pass" name="password" type="password" autocomplete="current-password" required') +
+      el("button", 'type="submit"', "Log in")
+    ) +
+    voidEl("hr", "") +
+    el("h2", "", "Create an account") +
+    el("form", 'method="post" action="/auth/signup"',
+      el("label", 'for="s-user"', "Username") +
+      voidEl("input", 'id="s-user" name="username" type="text" minlength="3" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" autocomplete="username" autocapitalize="off" autocorrect="off" required') +
+      el("p", 'class="hint"', "3–20 letters, numbers or underscores.") +
+      el("label", 'for="s-pass"', "Password") +
+      voidEl("input", 'id="s-pass" name="password" type="password" autocomplete="new-password" minlength="6" required') +
+      el("p", 'class="hint"', "At least 6 characters.") +
+      el("button", 'type="submit"', "Create account")
+    );
+  return page("onkindle chat", body);
 }
 
 async function recentMessages(env: Env, after = 0) {
@@ -128,9 +138,10 @@ function drawingGrid(avatar: string): string {
     const cells = Array.from({ length: avatarSize }, (_, column) => {
       const index = row * avatarSize + column;
       const shade = avatar[index];
-      return `<button type="button" class="pixel shade-${shade}" tabindex="${index === 0 ? 0 : -1}" aria-label="Row ${row + 1}, column ${column + 1}: ${avatarPalette[Number(shade)]}"></button>`;
+      const attrs = 'type="button" class="pixel shade-' + shade + '" tabindex="' + (index === 0 ? 0 : -1) + '" aria-label="Row ' + (row + 1) + ', column ' + (column + 1) + ': ' + avatarPalette[Number(shade)] + '"';
+      return el("button", attrs, "");
     });
-    return `<div class="pixel-row">${cells.join("")}</div>`;
+    return el("div", 'class="pixel-row"', cells.join(""));
   }).join("");
 }
 
@@ -193,33 +204,31 @@ export default {
       ]);
       const latestId = recent.length ? recent[0].id : 0;
       const roles = namedRoles(user.roles);
-      return page(
-        "Chat · onkindle",
-        `<div class="bar"><span><a href="/profile">${renderAvatar(profileRow?.avatar ?? null)} Edit profile picture</a></span>
-<form method="post" action="/auth/logout" class="inline"><button type="submit" class="link">Log out</button></form></div>
-<p class="hint">Chatting as <strong>${escapeHtml(user.username)}</strong>
-${roles.map((role) => `<span class="role-badge">${role}</span>`).join(" ")}
-${isOwner(user.roles) ? '<a class="mod-link" href="/moderation">Mod panel</a>' : ""}</p>
-${noticeFor(url)}
-<form id="send" method="post" action="/api/messages" class="send">
-<label for="body" class="sr">Message</label>
-<input id="body" name="body" type="text" maxlength="500" autocomplete="off" placeholder="Say something…" required>
-<button type="submit">Send</button>
-</form>
-<p class="status" id="status">Newest messages are at the top. <a href="/">Refresh</a></p>
-<ul id="messages" class="messages" data-latest="${latestId}">
-${recent.length ? recent.map(renderMessage).join("\n") : '<li class="empty" id="empty">No messages yet. Say hello!</li>'}
-</ul>`,
-        `<noscript><meta http-equiv="refresh" content="30"></noscript>
-<script src="/chat.js" defer></script>`
-      );
-    }
+      const roleBadges = roles.map((role) => el("span", 'class="role-badge"', role)).join(" ");
+      const modLink = isOwner(user.roles) ? el("a", 'class="mod-link" href="/moderation"', "Mod panel") : "";
+      const listHtml = recent.length ? recent.map(renderMessage).join("\n") : el("li", 'class="empty" id="empty"', "No messages yet. Say hello!");
 
-    if (path === "/api/messages") {
-
+      const html =
+        el("div", 'class="bar"',
+          el("span", "", el("a", 'href="/profile"', renderAvatar(profileRow?.avatar ?? null) + " Edit profile picture")) +
+Use code with caution.
+el("form", 'method="post" action="/auth/logout" class="inline"', el("button", 'type="submit" class="link"', "Log out"))
+) +
+el("p", 'class="hint"', "Chatting as " + el("strong", "", escapeHtml(user.username)) + " " + roleBadges + " " + modLink) +
+noticeFor(url) +
+el("form", 'id="send" method="post" action="/api/messages" class="send"',
+el("label", 'for="body" class="sr"', "Message") +
+voidEl("input", 'id="body" name="body" type="text" maxlength="500" autocomplete="off" placeholder="Say something…" required') +
+el("button", 'type="submit"', "Send")
+) +
+el("p", 'class="status" id="status"', "Newest messages are at the top. " + el("a", 'href="/"', "Refresh")) +
+el("ul", 'id="messages" class="messages" data-latest="' + latestId + '"', listHtml);
+const head = el("noscript", "", voidEl("meta", 'http-equiv="refresh" content="30"')) + el("script", 'src="/chat.js" defer', "");
+return page("Chat · onkindle", html, head);
+}
+if (path === "/api/messages") {
 const wantsJson = (req.headers.get("accept") || "").includes("application/json");
 const fail = (code: string, status: number) => wantsJson ? Response.json({ error: code }, { status }) : redirect("/?n=" + code);
-
 if (!user) return fail("unauthorized", 401);
 if (req.method === "GET") {
 const after = Math.max(0, parseInt(url.searchParams.get("after") || "0", 10) || 0);
@@ -261,75 +270,74 @@ return redirect("/?n=avatar-saved");
 }
 const savedRow = await env.DB.prepare("SELECT avatar FROM profiles WHERE user_id = ?").bind(user.id).first<{ avatar: string }>();
 const avatar = isAvatar(savedRow?.avatar) ? savedRow!.avatar : blankAvatar;
-const invalid = url.searchParams.get("n") === "invalid-avatar"; 
-      const palette = avatarPalette.map((name, shade) => '<button type="button" class="shade-' + shade + '" aria-pressed="' + (shade === 3) + '">' + name + '</button>').join("");
+const invalid = url.searchParams.get("n") === "invalid-avatar";
+const palette = avatarPalette.map((name, shade) => el("button", 'type="button" class="shade-' + shade + '" aria-pressed="' + (shade === 3) + '"', name)).join("");
+const html =
+el("p", 'class="hint"', el("a", 'href="/"', "Back to chat")) +
+el("h2", "", "Profile picture") +
+el("p", 'class="lede"', "Draw a 16 × 16 pixel picture for " + el("strong", "", escapeHtml(user.username)) + ".") +
+(invalid ? notice("That picture couldn’t be saved. Try again.", "error") : "") +
+el("noscript", "", el("p", 'class="notice"', "Turn on JavaScript to draw a profile picture.")) +
+el("form", 'method="post" action="/profile" id="pixel-editor" class="pixel-editor" hidden',
+voidEl("input", 'type="hidden" name="avatar" id="pixel-data" value="' + avatar + '"') +
+el("div", 'id="pixel-palette" class="pixel-palette" role="group" aria-label="Pixel colors"', palette) +
+el("p", 'id="pixel-help" class="hint"', "Pick a shade, then tap a square. White erases. With a keyboard, use arrows to move and Space to paint.") +
+el("div", 'id="pixel-grid" class="pixel-grid" role="group" aria-label="16 by 16 drawing grid" aria-describedby="pixel-help"', drawingGrid(avatar)) +
+el("div", 'class="pixel-actions"',
+el("button", 'type="submit" name="action" value="save"', "Save picture") +
+el("button", 'type="submit" name="action" value="remove" class="secondary"', "Remove picture")
+)
+);
+return page("Profile picture · onkindle", html, el("script", 'src="/profile.js" defer', ""));
+}
+if (path === "/moderation") {
+if (!user) return redirect("/");
+if (!isOwner(user.roles)) return new Response("Only the chat owner can manage roles.", { status: 403 });
+if (req.method === "POST") {
+if (!isSameOrigin(req)) return new Response("Forbidden", { status: 403 });
+const form = await req.formData();
+const targetId = String(form.get("account") || "");
+const requested = form.getAll("role");
+const target = await env.DB.prepare("SELECT id, roles FROM users WHERE id = ?").bind(targetId).first<{ id: string; roles: string }>();
+if (!target || target.id === user.id) return redirect("/moderation?n=locked");
+const targetRoles: string[] = JSON.parse(target.roles || "[]");
+if (isOwner(targetRoles)) return redirect("/moderation?n=locked");
+const updatedRoles = replaceStaffRoles(targetRoles, requested);
+if (!updatedRoles) return redirect("/moderation?n=invalid");
+await env.DB.prepare("UPDATE users SET roles = ? WHERE id = ?").bind(JSON.stringify(updatedRoles), target.id).run();
+return redirect("/moderation?n=saved");
+}
+const { results } = await env.DB.prepare("SELECT id, username, roles FROM users ORDER BY username ASC").all<{ id: string; username: string; roles: string }>();
+const rows = results.map((acc) => {
+const accRoles: string[] = JSON.parse(acc.roles || "[]");
+const heading = el("strong", 'class="role-account"', escapeHtml(acc.username));
+const badges = namedRoles(accRoles).map((r) => el("span", 'class="role-badge"', r)).join(" ");
+if (isOwner(accRoles)) return el("li", "", heading + badges + " " + el("span", 'class="hint"', "Locked"));
+const controls = staffRoles.map((role) =>
+el("label", "", voidEl("input", 'type="checkbox" name="role" value="' + role + '"' + (accRoles.includes(role) ? " checked" : "")) + " " + roleLabels[role])
+).join("");
+const formHtml = el("form", 'method="post" action="/moderation" class="role-form"',
+voidEl("input", 'type="hidden" name="account" value="' + escapeHtml(acc.id) + '"') +
+controls +
+el("button", 'type="submit"', "Save roles")
+);
+return el("li", "", heading + (badges || el("span", 'class="hint"', "Member")) + formHtml);
+}).join("");
+const result = url.searchParams.get("n");
+let feedback = "";
+if (result === "saved") feedback = notice("Roles saved.");
+else if (result === "locked") feedback = notice("That account’s roles can’t be edited here.", "error");
+else if (result === "invalid") feedback = notice("That role change was not valid.", "error");
+const listSection = rows ? el("ul", 'class="role-list"', rows) : el("p", 'class="hint"', "No chat accounts yet.");
 
-    return page(
-      "Profile picture · onkindle",
-      `<p class="hint"><a href="/">Back to chat</a></p>
-<h2>Profile picture</h2>
-<p class="lede">Draw a 16 × 16 pixel picture for <strong>${escapeHtml(user.username)}</strong>.</p>
-${invalid ? notice("That picture couldn’t be saved. Try again.", "error") : ""}
-<noscript><p class="notice">Turn on JavaScript to draw a profile picture.</p></noscript>
-<form method="post" action="/profile" id="pixel-editor" class="pixel-editor" hidden>
-<input type="hidden" name="avatar" id="pixel-data" value="${avatar}">
-<div id="pixel-palette" class="pixel-palette" role="group" aria-label="Pixel colors">${palette}</div>
-<p id="pixel-help" class="hint">Pick a shade, then tap a square. White erases. With a keyboard, use arrows to move and Space to paint.</p>
-<div id="pixel-grid" class="pixel-grid" role="group" aria-label="16 by 16 drawing grid" aria-describedby="pixel-help">${drawingGrid(avatar)}</div>
-<div class="pixel-actions">
-<button type="submit" name="action" value="save">Save picture</button>
-<button type="submit" name="action" value="remove">Remove picture</button>
-</div>
-</form>`,
-      `<script src="/profile.js" defer></script>`
-    );
-
-    if (path === "/moderation") {
-      if (!user) return redirect("/");
-      if (!isOwner(user.roles)) return new Response("Only the chat owner can manage roles.", { status: 403 });
-
-      if (req.method === "POST") {
-        if (!isSameOrigin(req)) return new Response("Forbidden", { status: 403 });
-        const form = await req.formData();
-        const targetId = String(form.get("account") || "");
-        const requested = form.getAll("role");
-        const target = await env.DB.prepare("SELECT id, roles FROM users WHERE id = ?").bind(targetId).first<{ id: string; roles: string }>();
-        if (!target || target.id === user.id) return redirect("/moderation?n=locked");
-        const targetRoles: string[] = JSON.parse(target.roles || "[]");
-        if (isOwner(targetRoles)) return redirect("/moderation?n=locked");
-        const updatedRoles = replaceStaffRoles(targetRoles, requested);
-        if (!updatedRoles) return redirect("/moderation?n=invalid");
-        await env.DB.prepare("UPDATE users SET roles = ? WHERE id = ?").bind(JSON.stringify(updatedRoles), target.id).run();
-        return redirect("/moderation?n=saved");
-      }
-
-      const { results } = await env.DB.prepare("SELECT id, username, roles FROM users ORDER BY username ASC").all<{ id: string; username: string; roles: string }>();
-      const rows = results.map((acc) => {
-        const accRoles: string[] = JSON.parse(acc.roles || "[]");
-        const heading = '<strong class="role-account">' + escapeHtml(acc.username) + '</strong>';
-        const badges = namedRoles(accRoles).map((r) => '<span class="role-badge">' + r + '</span>').join(" ");
-        if (isOwner(accRoles)) return '<li>' + heading + badges + ' <span class="hint">Locked</span></li>';
-        const controls = staffRoles.map((role) => '<label><input type="checkbox" name="role" value="' + role + '"' + (accRoles.includes(role) ? ' checked' : '') + '> ' + roleLabels[role] + '</label>').join("");
-        return '<li>' + heading + (badges || '<span class="hint">Member</span>') +
-          '<form method="post" action="/moderation" class="role-form">' +
-          '<input type="hidden" name="account" value="' + escapeHtml(acc.id) + '">' +
-          controls +
-          '<button type="submit">Save roles</button></form></li>';
-      }).join("");
-
-       const result = url.searchParams.get("n");
-      const feedback = result === "saved" ? notice("Roles saved.") : result === "locked" ? notice("That account’s roles can’t be edited here.", "error") : result === "invalid" ? notice("That role change was not valid.", "error") : "";
-      return page(
-        "Mod panel · onkindle",
-
-        '<p class="hint"><a href="/">Back to chat</a></p>' +
-        '<h2>Mod panel <span class="role-badge">Owner</span></h2>' +
-        '<p class="lede">Assign Mod or Dev to a chat account. Clear a role and save to remove it.</p>' +
-        feedback +
-        (rows ? '<ul class="role-list">' + rows + '</ul>' : '<p class="hint">No chat accounts yet.</p>')
-      );
-    }
-
-    return new Response("Not found", { status: 404 });
-  },
+const html =
+el("p", 'class="hint"', el("a", 'href="/"', "Back to chat")) +
+el("h2", "", "Mod panel " + el("span", 'class="role-badge"', "Owner")) +
+el("p", 'class="lede"', "Assign Mod or Dev to a chat account. Clear a role and save to remove it.") +
+feedback +
+listSection;
+return page("Mod panel · onkindle", html);
+}
+return new Response("Not found", { status: 404 });
+},
 };
