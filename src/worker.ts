@@ -284,39 +284,52 @@ ${invalid ? notice("That picture couldn’t be saved. Try again.", "error") : ""
       `<script src="/profile.js" defer></script>`
     );
 
-if (path === "/moderation") {
-if (!user) return redirect("/");
-if (!isOwner(user.roles)) return new Response("Only the chat owner can manage roles.", { status: 403 });
-if (req.method === "POST") {
-if (!isSameOrigin(req)) return new Response("Forbidden", { status: 403 });
-const form = await req.formData();
-const targetId = String(form.get("account") || "");
-const requested = form.getAll("role");
-const target = await env.DB.prepare("SELECT id, roles FROM users WHERE id = ?").bind(targetId).first<{ id: string; roles: string }>();
-if (!target || target.id === user.id) return redirect("/moderation?n=locked");
-const targetRoles: string[] = JSON.parse(target.roles || "[]");
-if (isOwner(targetRoles)) return redirect("/moderation?n=locked");
-const updatedRoles = replaceStaffRoles(targetRoles, requested);
-if (!updatedRoles) return redirect("/moderation?n=invalid");
-await env.DB.prepare("UPDATE users SET roles = ? WHERE id = ?").bind(JSON.stringify(updatedRoles), target.id).run();
-return redirect("/moderation?n=saved");
-}
-const { results } = await env.DB.prepare("SELECT id, username, roles FROM users ORDER BY username ASC").all<{ id: string; username: string; roles: string }>();
-const rows = results.map((acc) => {
-const accRoles: string[] = JSON.parse(acc.roles || "[]");
-const heading = <strong class="role-account">${escapeHtml(acc.username)}</strong>;
-const badges = namedRoles(accRoles).map((r) => <span class="role-badge">${r}</span>).join(" ");
-if (isOwner(accRoles)) return <li>${heading}${badges} <span class="hint">Locked</span></li>;
-const controls = staffRoles.map((role) => <label><input type="checkbox" name="role" value="${role}"${accRoles.includes(role) ? " checked" : ""}> ${roleLabels[role]}</label>).join("");
-return <li>${heading}${badges || '<span class="hint">Member</span>'} <form method="post" action="/moderation" class="role-form"> <input type="hidden" name="account" value="${escapeHtml(acc.id)}"> ${controls} <button type="submit">Save roles</button> </form></li>;
-}).join("");
-const result = url.searchParams.get("n");
-const feedback = result === "saved" ? notice("Roles saved.") : result === "locked" ? notice("That account’s roles can’t be edited here.", "error") : result === "invalid" ? notice("That role change was not valid.", "error") : "";
-return page("Mod panel · onkindle", `Back to chat
-Mod panel Owner
-Assign Mod or Dev to a chat account. Clear a role and save to remove it.
-${feedback}
-${rows ? <ul class="role-list">${rows}</ul> : 'No chat accounts yet.'}`);
-}
-return new Response("Not found", { status: 404 });
-},
+    if (path === "/moderation") {
+      if (!user) return redirect("/");
+      if (!isOwner(user.roles)) return new Response("Only the chat owner can manage roles.", { status: 403 });
+
+      if (req.method === "POST") {
+        if (!isSameOrigin(req)) return new Response("Forbidden", { status: 403 });
+        const form = await req.formData();
+        const targetId = String(form.get("account") || "");
+        const requested = form.getAll("role");
+        const target = await env.DB.prepare("SELECT id, roles FROM users WHERE id = ?").bind(targetId).first<{ id: string; roles: string }>();
+        if (!target || target.id === user.id) return redirect("/moderation?n=locked");
+        const targetRoles: string[] = JSON.parse(target.roles || "[]");
+        if (isOwner(targetRoles)) return redirect("/moderation?n=locked");
+        const updatedRoles = replaceStaffRoles(targetRoles, requested);
+        if (!updatedRoles) return redirect("/moderation?n=invalid");
+        await env.DB.prepare("UPDATE users SET roles = ? WHERE id = ?").bind(JSON.stringify(updatedRoles), target.id).run();
+        return redirect("/moderation?n=saved");
+      }
+
+      const { results } = await env.DB.prepare("SELECT id, username, roles FROM users ORDER BY username ASC").all<{ id: string; username: string; roles: string }>();
+      const rows = results.map((acc) => {
+        const accRoles: string[] = JSON.parse(acc.roles || "[]");
+        const heading = '<strong class="role-account">' + escapeHtml(acc.username) + '</strong>';
+        const badges = namedRoles(accRoles).map((r) => '<span class="role-badge">' + r + '</span>').join(" ");
+        if (isOwner(accRoles)) return '<li>' + heading + badges + ' <span class="hint">Locked</span></li>';
+        const controls = staffRoles.map((role) => '<label><input type="checkbox" name="role" value="' + role + '"' + (accRoles.includes(role) ? ' checked' : '') + '> ' + roleLabels[role] + '</label>').join("");
+        return '<li>' + heading + (badges || '<span class="hint">Member</span>') +
+          '<form method="post" action="/moderation" class="role-form">' +
+          '<input type="hidden" name="account" value="' + escapeHtml(acc.id) + '">' +
+          controls +
+          '<button type="submit">Save roles</button></form></li>';
+      }).join("");
+
+       const result = url.searchParams.get("n");
+      const feedback = result === "saved" ? notice("Roles saved.") : result === "locked" ? notice("That account’s roles can’t be edited here.", "error") : result === "invalid" ? notice("That role change was not valid.", "error") : "";
+      return page(
+        "Mod panel · onkindle",
+
+        '<p class="hint"><a href="/">Back to chat</a></p>' +
+        '<h2>Mod panel <span class="role-badge">Owner</span></h2>' +
+        '<p class="lede">Assign Mod or Dev to a chat account. Clear a role and save to remove it.</p>' +
+        feedback +
+        (rows ? '<ul class="role-list">' + rows + '</ul>' : '<p class="hint">No chat accounts yet.</p>')
+      );
+    }
+
+    return new Response("Not found", { status: 404 });
+  },
+};
