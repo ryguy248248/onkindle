@@ -15,7 +15,7 @@ interface UserRow {
   roles: string[];
 }
 
-const ONLINE_WINDOW_MS = 90 * 1000;
+const ONLINE_WINDOW_MS = 30 * 1000;
 
 const NOTICES: Record<string, [string, "ok" | "error"]> = {
   "bad-login": ["Wrong username or password.", "error"],
