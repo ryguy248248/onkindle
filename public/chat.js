@@ -6,6 +6,7 @@
   var form = document.getElementById("send");
   var input = document.getElementById("body");
   var status = document.getElementById("status");
+  var onlineCount = document.getElementById("online-count");
   if (!list || !form || !input || !window.XMLHttpRequest) return;
 
   var latest = parseInt(list.getAttribute("data-latest"), 10) || 0;
@@ -54,6 +55,17 @@
     });
   }
 
+  function updateOnlineCount() {
+    if (!onlineCount) return;
+    request("POST", "/api/online", null, function (code, data) {
+      if (code === 200 && data && typeof data.online === "number") {
+        onlineCount.innerHTML = String(data.online);
+      } else {
+        onlineCount.innerHTML = "unavailable";
+      }
+    });
+  }
+
   form.onsubmit = function () {
     var text = input.value.replace(/^\s+|\s+$/g, "");
     if (!text || sending) return false;
@@ -71,5 +83,7 @@
   };
 
   setStatus("Live · newest at the top");
+  updateOnlineCount();
   setInterval(poll, POLL_MS);
+  setInterval(updateOnlineCount, 30000);
 })();
