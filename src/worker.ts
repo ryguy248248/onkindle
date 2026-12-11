@@ -211,7 +211,7 @@ export default {
       const html =
         el("div", 'class="bar"',
           el("span", "", el("a", 'href="/profile"', renderAvatar(profileRow?.avatar ?? null) + " Edit profile picture")) +
-Use code with caution.
+           
 el("form", 'method="post" action="/auth/logout" class="inline"', el("button", 'type="submit" class="link"', "Log out"))
 ) +
 el("p", 'class="hint"', "Chatting as " + el("strong", "", escapeHtml(user.username)) + " " + roleBadges + " " + modLink) +
