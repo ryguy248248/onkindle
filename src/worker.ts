@@ -305,6 +305,8 @@ el("p", 'id="pixel-help" class="hint"', "Pick a shade, then tap a square. White 
 el("div", 'id="pixel-grid" class="pixel-grid" role="group" aria-label="16 by 16 drawing grid" aria-describedby="pixel-help"', drawingGrid(avatar)) +
 el("div", 'class="pixel-actions"',
 el("button", 'type="submit" name="action" value="save"', "Save picture") +
+el("button", 'type="button" id="pixel-undo" disabled', "Undo") +
+el("button", 'type="button" id="pixel-clear"', "Clear grid") +
 el("button", 'type="submit" name="action" value="remove" class="secondary"', "Remove picture")
 )
 );
