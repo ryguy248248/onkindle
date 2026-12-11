@@ -11,5 +11,5 @@ Apply pending D1 migrations before deploying Worker changes:
 npx wrangler d1 migrations apply onkindle-db --remote
 ```
 
-The online counter includes unique signed-in users whose chat tab has sent a heartbeat in the last 90 seconds.
+The online counter includes unique signed-in users whose chat tab has sent a heartbeat in the last 30 seconds. Tabs send heartbeats every 10 seconds.
  

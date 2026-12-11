@@ -12,7 +12,9 @@
   var latest = parseInt(list.getAttribute("data-latest"), 10) || 0;
   var polling = false;
   var sending = false;
+  var updatingOnlineCount = false;
   var POLL_MS = 4000;
+  var ONLINE_HEARTBEAT_MS = 10000;
   var ERRORS = {
     "empty": "Type a message first.",
     "too-long": "Messages can be up to 500 characters.",
@@ -56,8 +58,10 @@
   }
 
   function updateOnlineCount() {
-    if (!onlineCount) return;
+    if (!onlineCount || updatingOnlineCount) return;
+    updatingOnlineCount = true;
     request("POST", "/api/online", null, function (code, data) {
+      updatingOnlineCount = false;
       if (code === 200 && data && typeof data.online === "number") {
         onlineCount.innerHTML = String(data.online);
       } else {
@@ -85,5 +89,5 @@
   setStatus("Live · newest at the top");
   updateOnlineCount();
   setInterval(poll, POLL_MS);
-  setInterval(updateOnlineCount, 30000);
+  setInterval(updateOnlineCount, ONLINE_HEARTBEAT_MS);
 })();
