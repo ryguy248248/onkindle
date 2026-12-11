@@ -12,6 +12,7 @@
   var shade = 3;
   var active = 0;
   var history = [];
+  var painting = false;
 
   function paint(index, color) {
     pixels[index] = String(color);
@@ -43,15 +44,26 @@
     active = index;
   }
 
+  function paintCell(index) {
+    selectCell(index);
+    if (pixels[index] === String(shade)) return;
+    remember();
+    paint(index, shade);
+    update();
+  }
+
   function bindCell(index) {
     cells[index].onfocus = function () { selectCell(index); };
-    cells[index].onclick = function () {
-      selectCell(index);
-      if (pixels[index] === String(shade)) return;
-      remember();
-      paint(index, shade);
-      update();
+    cells[index].onmousedown = function (event) {
+      if (event.button !== 0) return;
+      painting = true;
+      paintCell(index);
+      event.preventDefault();
     };
+    cells[index].onmouseenter = function () {
+      if (painting) paintCell(index);
+    };
+    cells[index].onclick = function () { paintCell(index); };
     cells[index].onkeydown = function (event) {
       event = event || window.event;
       var next = index;
@@ -60,12 +72,19 @@
         case 38: if (index >= width) next -= width; break;
         case 39: if (index % width < width - 1) next++; break;
         case 40: if (index < cells.length - width) next += width; break;
+        case 13:
+        case 32:
+          event.preventDefault();
+          paintCell(index);
+          return false;
         default: return;
       }
       cells[next].focus();
       return false;
     };
   }
+
+  document.onmouseup = function () { painting = false; };
 
   function bindColor(index) {
     colors[index].onclick = function () {
