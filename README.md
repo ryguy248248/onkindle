@@ -12,4 +12,6 @@ npx wrangler d1 migrations apply onkindle-db --remote
 ```
 
 The online counter includes unique signed-in users whose chat tab has sent a heartbeat in the last 90 seconds.
+
+The public `/updates` page lets the site owner publish, edit, and delete update-log entries. Apply the pending migrations to the production `onkindle-db` database before using it.
  
