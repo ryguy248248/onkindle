@@ -261,27 +261,29 @@ return redirect("/?n=avatar-saved");
 }
 const savedRow = await env.DB.prepare("SELECT avatar FROM profiles WHERE user_id = ?").bind(user.id).first<{ avatar: string }>();
 const avatar = isAvatar(savedRow?.avatar) ? savedRow!.avatar : blankAvatar;
-const invalid = url.searchParams.get("n") === "invalid-avatar";
-const palette = avatarPalette.map((name, shade) => <button type="button" class="shade-${shade}" aria-pressed="${shade === 3}">${name}</button>).join("");
-return page(
-"Profile picture · onkindle",
-`Back to chat
-Profile picture
-Draw a 16 × 16 pixel picture for ${escapeHtml(user.username)}.
+const invalid = url.searchParams.get("n") === "invalid-avatar"; 
+      const palette = avatarPalette.map((name, shade) => '<button type="button" class="shade-' + shade + '" aria-pressed="' + (shade === 3) + '">' + name + '</button>').join("");
+
+    return page(
+      "Profile picture · onkindle",
+      `<p class="hint"><a href="/">Back to chat</a></p>
+<h2>Profile picture</h2>
+<p class="lede">Draw a 16 × 16 pixel picture for <strong>${escapeHtml(user.username)}</strong>.</p>
 ${invalid ? notice("That picture couldn’t be saved. Try again.", "error") : ""}
-Turn on JavaScript to draw a profile picture.
+<noscript><p class="notice">Turn on JavaScript to draw a profile picture.</p></noscript>
+<form method="post" action="/profile" id="pixel-editor" class="pixel-editor" hidden>
+<input type="hidden" name="avatar" id="pixel-data" value="${avatar}">
+<div id="pixel-palette" class="pixel-palette" role="group" aria-label="Pixel colors">${palette}</div>
+<p id="pixel-help" class="hint">Pick a shade, then tap a square. White erases. With a keyboard, use arrows to move and Space to paint.</p>
+<div id="pixel-grid" class="pixel-grid" role="group" aria-label="16 by 16 drawing grid" aria-describedby="pixel-help">${drawingGrid(avatar)}</div>
+<div class="pixel-actions">
+<button type="submit" name="action" value="save">Save picture</button>
+<button type="submit" name="action" value="remove">Remove picture</button>
+</div>
+</form>`,
+      `<script src="/profile.js" defer></script>`
+    );
 
-
-${palette}
-Pick a shade, then tap a square. White erases. With a keyboard, use arrows to move and Space to paint.
-${drawingGrid(avatar)}
-
-Save picture
-Remove picture
-
-, `
-);
-}
 if (path === "/moderation") {
 if (!user) return redirect("/");
 if (!isOwner(user.roles)) return new Response("Only the chat owner can manage roles.", { status: 403 });
