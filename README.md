@@ -11,4 +11,5 @@ npx wrangler deploy
 ```
 
 The moderation migration adds last-seen IP tracking and persistent account/IP bans.
- 
+
+Cloudflare previews share the production D1 database, so preview activity can change live chat data.
