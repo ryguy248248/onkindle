@@ -1,0 +1,16 @@
+{
+  "name": "unkindle",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-11",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "onkindle-db",
+      "database_id": "2e1dc954-1147-40d7-bf74-da2a384b3eac"
+    }
+  ]
+}
