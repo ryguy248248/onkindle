@@ -29,17 +29,6 @@ input {
   color: #000;
   -webkit-appearance: none;
 }
-select {
-  display: block;
-  width: 100%;
-  box-sizing: border-box;
-  font: inherit;
-  padding: 8px;
-  border: 2px solid #000;
-  border-radius: 0;
-  background: #fff;
-  color: #000;
-}
 button {
   font: inherit;
   font-weight: bold;
@@ -134,6 +123,3 @@ button.pixel:focus { outline: 2px dashed #000; outline-offset: -3px; box-shadow:
 .role-form input[type="checkbox"] { display: inline-block; width: auto; padding: 0; margin: 0; vertical-align: middle; -webkit-appearance: checkbox; }
 .role-form button { margin: 4px 0 0; padding: 5px 10px; font-size: 16px; }
 .role-pages { margin-top: 12px; font-size: 16px; }
-.ban-form { margin: 8px 0 12px; }
-.ban-form label { margin: 8px 0 4px; font-size: 16px; }
-.ban-form button { margin-top: 8px; padding: 6px 10px; font-size: 16px; }
