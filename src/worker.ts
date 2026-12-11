@@ -218,7 +218,8 @@ ${recent.length ? recent.map(renderMessage).join("\n") : '<li class="empty" id="
     if (path === "/api/messages") {
 
 const wantsJson = (req.headers.get("accept") || "").includes("application/json");
-const fail = (code: string, status: number) => wantsJson ? Response.json({ error: code }, { status }) : redirect(/?n=${code});
+const fail = (code: string, status: number) => wantsJson ? Response.json({ error: code }, { status }) : redirect("/?n=" + code);
+
 if (!user) return fail("unauthorized", 401);
 if (req.method === "GET") {
 const after = Math.max(0, parseInt(url.searchParams.get("after") || "0", 10) || 0);
