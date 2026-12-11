@@ -216,7 +216,7 @@ ${recent.length ? recent.map(renderMessage).join("\n") : '<li class="empty" id="
     }
 
     if (path === "/api/messages") {
-Use code with caution.
+
 const wantsJson = (req.headers.get("accept") || "").includes("application/json");
 const fail = (code: string, status: number) => wantsJson ? Response.json({ error: code }, { status }) : redirect(/?n=${code});
 if (!user) return fail("unauthorized", 401);
