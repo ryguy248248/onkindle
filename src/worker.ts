@@ -320,7 +320,8 @@ export default {
               el("form", 'method="post" action="/auth/logout" class="inline"', el("button", 'type="submit" class="link"', "Log out"))
             ) +
             el("p", 'class="chat-identity"', "Chatting as " + el("strong", "", escapeHtml(user.username)) + " " + roleBadges + " " + modLink) +
-            el("p", 'class="chat-links"', el("a", 'href="/updates"', "Site updates"))
+           el("p", 'class="chat-links"', el("a", 'href="/neighborhood"', "Neighborhood") + " · " + el("a", 'href="/updates"', "Site updates"))
+
           ) +
           noticeFor(url) +
           el("div", 'class="chat-livebar"',
