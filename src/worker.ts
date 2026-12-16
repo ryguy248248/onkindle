@@ -666,12 +666,30 @@ return page("Site updates · onkindle", html);
 
       ).all<{ id: number; user_id: string; author: string; title: string; body: string; created_at: number }>();
 
-      const entries = results.map((post) => {
-        const canDelete = user !== null && (user.id === post.user_id || canModerate(user.roles));
-        const deleteBtn = canDelete
-          ? `<form method="post" action="/neighborhood" style="margin-top:8px"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="${post.id}"><button type="submit" class="secondary">Delete</button></form>`
+            const entries = posts.map((post) => {
+        const canDeletePost = user !== null && (user.id === post.user_id || canModerate(user.roles));
+        const deletePostBtn = canDeletePost
+          ? `<form method="post" action="/neighborhood" style="margin-top:6px"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="${post.id}"><button type="submit" class="secondary">Delete post</button></form>`
           : "";
-        return `<li><h3>${escapeHtml(post.title)}</h3><p class="hint">Posted by ${escapeHtml(post.author)}</p><p>${escapeHtml(post.body)}</p>${deleteBtn}</li>`;
+
+        const postComments = commentsByPost.get(post.id) || [];
+        const commentListHtml = postComments.length
+          ? `<div style="margin-top:12px; padding-left:12px; border-left:2px solid #000;">` +
+            postComments.map((c) => {
+              const canDeleteComment = user !== null && (user.id === c.user_id || canModerate(user.roles));
+              const delCommentBtn = canDeleteComment
+                ? ` <form method="post" action="/neighborhood" class="inline"><input type="hidden" name="action" value="delete-comment"><input type="hidden" name="id" value="${c.id}"><button type="submit" class="link">Delete</button></form>`
+                : "";
+              return `<p style="margin:6px 0;"><strong>${escapeHtml(c.author)}:</strong> ${escapeHtml(c.body)}${delCommentBtn}</p>`;
+            }).join("") +
+            `</div>`
+          : "";
+
+        const replyFormHtml = user
+          ? `<form method="post" action="/neighborhood" style="margin-top:10px; display:flex; gap:6px;"><input type="hidden" name="action" value="comment"><input type="hidden" name="post_id" value="${post.id}"><input name="body" type="text" maxlength="500" placeholder="Write a reply..." required style="flex:1;"><button type="submit">Reply</button></form>`
+          : "";
+
+        return `<li><h3>${escapeHtml(post.title)}</h3><p class="hint">Posted by ${escapeHtml(post.author)}</p><p>${escapeHtml(post.body)}</p>${deletePostBtn}${commentListHtml}${replyFormHtml}</li>`;
       }).join("");
 
       const html =
@@ -683,6 +701,7 @@ return page("Site updates · onkindle", html);
         (entries ? `<ul class="update-list">${entries}</ul>` : '<p class="hint">No neighborhood posts yet.</p>');
       return page("Neighborhood · onkindle", html);
     }
+     
 
 if (path === "/moderation") {
 if (!user) return redirect("/");
