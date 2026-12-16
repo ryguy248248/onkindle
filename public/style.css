@@ -133,8 +133,10 @@ button.pixel:focus { outline: 2px dashed #000; outline-offset: -3px; box-shadow:
 .role-list li { padding: 10px 0; border-bottom: 1px solid; }
 .role-account { overflow-wrap: break-word; }
 .role-form label { display: inline-block; margin: 4px 12px 0 0; padding: 4px 0; font-size: 16px; cursor: pointer; }
+.role-form select { display: inline-block; width: auto; min-width: 130px; font-size: 16px; padding: 5px; }
 .role-form input[type="checkbox"] { display: inline-block; width: auto; padding: 0; margin: 0; vertical-align: middle; -webkit-appearance: checkbox; }
 .role-form button { margin: 4px 0 0; padding: 5px 10px; font-size: 16px; }
+.msg .role-badge { margin: 0 3px; }
 .role-pages { margin-top: 12px; font-size: 16px; }
 .update-form { margin: 12px 0 24px; }
 .update-list { list-style: none; margin: 0; padding: 0; border-top: 2px solid; }
