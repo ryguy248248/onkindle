@@ -508,7 +508,7 @@ createForm +
 (entries ? `<ul class="update-list">${entries}</ul>` : '<p class="hint">No updates have been posted yet.</p>');
 return page("Site updates · onkindle", html);
 }
-        if (path === "/neighborhood") {
+    if (path === "/neighborhood") {
       if (req.method !== "GET" && req.method !== "POST") {
         return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, POST" } });
       }
@@ -530,10 +530,46 @@ return page("Site updates · onkindle", html);
           const postId = Number(idValue);
           if (canModerate(user.roles)) {
             await env.DB.prepare("DELETE FROM neighborhood_posts WHERE id = ?").bind(postId).run();
+            await env.DB.prepare("DELETE FROM neighborhood_comments WHERE post_id = ?").bind(postId).run();
           } else {
-            await env.DB.prepare("DELETE FROM neighborhood_posts WHERE id = ? AND user_id = ?").bind(postId, user.id).run();
+            const deleted = await env.DB.prepare("DELETE FROM neighborhood_posts WHERE id = ? AND user_id = ?").bind(postId, user.id).run();
+            if (deleted.meta.changes > 0) {
+              await env.DB.prepare("DELETE FROM neighborhood_comments WHERE post_id = ?").bind(postId).run();
+            }
           }
           return redirect("/neighborhood?n=deleted");
+        }
+
+        if (action === "delete-comment") {
+          const idValue = String(form.get("id") || "");
+          if (!/^[1-9]\d*$/.test(idValue) || !Number.isSafeInteger(Number(idValue))) {
+            return redirect("/neighborhood?n=invalid");
+          }
+          const commentId = Number(idValue);
+          if (canModerate(user.roles)) {
+            await env.DB.prepare("DELETE FROM neighborhood_comments WHERE id = ?").bind(commentId).run();
+          } else {
+            await env.DB.prepare("DELETE FROM neighborhood_comments WHERE id = ? AND user_id = ?").bind(commentId, user.id).run();
+          }
+          return redirect("/neighborhood?n=comment-deleted");
+        }
+
+        if (action === "comment") {
+          const postIdValue = String(form.get("post_id") || "");
+          const bodyValue = form.get("body");
+          if (!/^[1-9]\d*$/.test(postIdValue) || !Number.isSafeInteger(Number(postIdValue)) || typeof bodyValue !== "string") {
+            return redirect("/neighborhood?n=invalid");
+          }
+          const body = bodyValue.trim();
+          if (!body || body.length > 500) {
+            return redirect("/neighborhood?n=invalid");
+          }
+          await env.DB.prepare(
+            "INSERT INTO neighborhood_comments (post_id, user_id, author, body, created_at) VALUES (?, ?, ?, ?, ?)"
+          )
+            .bind(Number(postIdValue), user.id, user.username, body, Date.now())
+            .run();
+          return redirect("/neighborhood?n=commented");
         }
 
         if (action === "create") {
@@ -560,8 +596,10 @@ return page("Site updates · onkindle", html);
 
       const result = url.searchParams.get("n");
       const feedback = result === "created" ? notice("Post published to the neighborhood.")
+        : result === "commented" ? notice("Reply added.")
         : result === "deleted" ? notice("Post deleted.")
-        : result === "invalid" ? notice("Check the title and message, then try again.", "error")
+        : result === "comment-deleted" ? notice("Reply deleted.")
+        : result === "invalid" ? notice("Check your text and try again.", "error")
         : "";
 
       const createForm = user
@@ -573,10 +611,59 @@ return page("Site updates · onkindle", html);
 <p class="hint">Posting as ${escapeHtml(user.username)}. Plain text only; up to 2,000 characters.</p>
 <button type="submit">Publish post</button>
 </form>`
-        : `<p class="hint"><a href="/">Log in on the chat page</a> to post in the neighborhood.</p>`;
+        : `<p class="hint"><a href="/">Log in on the chat page</a> to post or reply in the neighborhood.</p>`;
 
-      const { results } = await env.DB.prepare(
+      const { results: posts } = await env.DB.prepare(
         "SELECT id, user_id, author, title, body, created_at FROM neighborhood_posts ORDER BY created_at DESC, id DESC LIMIT 100"
+      ).all<{ id: number; user_id: string; author: string; title: string; body: string; created_at: number }>();
+
+      const { results: comments } = await env.DB.prepare(
+        "SELECT id, post_id, user_id, author, body, created_at FROM neighborhood_comments ORDER BY created_at ASC, id ASC LIMIT 500"
+      ).all<{ id: number; post_id: number; user_id: string; author: string; body: string; created_at: number }>();
+
+      const commentsByPost = new Map<number, typeof comments>();
+      for (const c of comments) {
+        const list = commentsByPost.get(c.post_id) || [];
+        list.push(c);
+        commentsByPost.set(c.post_id, list);
+      }
+
+      const entries = posts.map((post) => {
+        const canDeletePost = user !== null && (user.id === post.user_id || canModerate(user.roles));
+        const deletePostBtn = canDeletePost
+          ? `<form method="post" action="/neighborhood" style="margin-top:6px"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="${post.id}"><button type="submit" class="secondary">Delete post</button></form>`
+          : "";
+
+        const postComments = commentsByPost.get(post.id) || [];
+        const commentListHtml = postComments.length
+          ? `<div style="margin-top:12px; padding-left:12px; border-left:2px solid #000;">` +
+            postComments.map((c) => {
+              const canDeleteComment = user !== null && (user.id === c.user_id || canModerate(user.roles));
+              const delCommentBtn = canDeleteComment
+                ? ` <form method="post" action="/neighborhood" class="inline"><input type="hidden" name="action" value="delete-comment"><input type="hidden" name="id" value="${c.id}"><button type="submit" class="link">Delete</button></form>`
+                : "";
+              return `<p style="margin:6px 0;"><strong>${escapeHtml(c.author)}:</strong> ${escapeHtml(c.body)}${delCommentBtn}</p>`;
+            }).join("") +
+            `</div>`
+          : "";
+
+        const replyFormHtml = user
+          ? `<form method="post" action="/neighborhood" style="margin-top:10px; display:flex; gap:6px;"><input type="hidden" name="action" value="comment"><input type="hidden" name="post_id" value="${post.id}"><input name="body" type="text" maxlength="500" placeholder="Write a reply..." required style="flex:1;"><button type="submit">Reply</button></form>`
+          : "";
+
+        return `<li><h3>${escapeHtml(post.title)}</h3><p class="hint">Posted by ${escapeHtml(post.author)}</p><p>${escapeHtml(post.body)}</p>${deletePostBtn}${commentListHtml}${replyFormHtml}</li>`;
+      }).join("");
+
+      const html =
+        el("p", 'class="hint"', el("a", 'href="/"', "Back to chat")) +
+        el("h2", "", "Neighborhood") +
+        el("p", 'class="lede"', "Community posts from around onkindle.") +
+        feedback +
+        createForm +
+        (entries ? `<ul class="update-list">${entries}</ul>` : '<p class="hint">No neighborhood posts yet.</p>');
+      return page("Neighborhood · onkindle", html);
+    }
+
       ).all<{ id: number; user_id: string; author: string; title: string; body: string; created_at: number }>();
 
       const entries = results.map((post) => {
