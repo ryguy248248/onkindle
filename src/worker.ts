@@ -547,13 +547,19 @@ return redirect("/moderation?n=ban-saved");
 
 if (action === "ip-ban") {
 if (!isOwner(user.roles)) return new Response("Only the owner can ban IP addresses.", { status: 403 });
-const targetIp = normalizeIp(String(form.get("ip") || ""));
+const targetUserId = String(form.get("user_id") || "").trim();
 const reason = String(form.get("reason") || "").trim();
-if (!targetIp || reason.length > 200) return redirect("/moderation?n=invalid");
-if (targetIp === clientIp) return redirect("/moderation?n=locked");
+if (!targetUserId || reason.length > 200) return redirect("/moderation?n=invalid");
+const target = await env.DB.prepare(
+  "SELECT u.id, u.username, i.ip FROM users u JOIN user_ips i ON i.user_id = u.id WHERE u.id = ?"
+).bind(targetUserId).first<{ id: string; username: string; ip: string }>();
+if (!target) return redirect("/moderation?n=ip-unavailable");
+const targetIp = normalizeIp(target.ip);
+if (!targetIp) return redirect("/moderation?n=ip-unavailable");
+if (target.id === user.id || targetIp === clientIp) return redirect("/moderation?n=locked");
 if (await activeBan(env, "ip", targetIp)) return redirect("/moderation?n=ban-exists");
 await env.DB.prepare("INSERT INTO bans (kind, subject, reason, created_by, created_at, expires_at) VALUES ('ip', ?, ?, ?, ?, NULL)")
-.bind(targetIp, reason || "IP moderation ban", user.id, Date.now()).run();
+.bind(targetIp, reason || "IP moderation ban for " + target.username, user.id, Date.now()).run();
 return redirect("/moderation?n=ban-saved");
 }
 
@@ -618,10 +624,9 @@ el("button", 'type="submit"', "Ban account")
 const ipBanForm = isOwner(user.roles) && acc.last_ip
 ? el("form", 'method="post" action="/moderation" class="role-form ban-form"',
 voidEl("input", 'type="hidden" name="action" value="ip-ban"') +
-voidEl("input", 'type="hidden" name="ip" value="' + escapeHtml(acc.last_ip) + '"') +
-el("span", 'class="hint"', "Last seen IP: " + escapeHtml(acc.last_ip) + " ") +
+voidEl("input", 'type="hidden" name="user_id" value="' + escapeHtml(acc.id) + '"') +
 el("label", "", "Reason " + voidEl("input", 'type="text" name="reason" maxlength="200"')) +
-el("button", 'type="submit"', "Ban this IP")
+el("button", 'type="submit"', "Ban this user's IP")
 )
 : "";
 return el("li", "", heading + (badges || el("span", 'class="hint"', "Member")) + roleForm + banForm + ipBanForm);
@@ -634,18 +639,26 @@ else if (result === "invalid") feedback = notice("That change was not valid.", "
 else if (result === "ban-saved") feedback = notice("Ban saved.");
 else if (result === "unbanned") feedback = notice("Ban removed.");
 else if (result === "ban-exists") feedback = notice("That IP already has an active ban.", "error");
+else if (result === "ip-unavailable") feedback = notice("That user has no saved IP address to ban.", "error");
 const listSection = accounts.results.length ? el("ul", 'class="role-list"', rows) : el("p", 'class="hint"', "No chat accounts yet.");
 
 let ipBanSection = "";
 if (isOwner(user.roles)) {
+const ipBanOptions = accounts.results
+  .filter((acc) => acc.last_ip && acc.id !== user.id)
+  .map((acc) => el("option", 'value="' + escapeHtml(acc.id) + '"', escapeHtml(acc.username)))
+  .join("");
 ipBanSection =
-el("h3", 'class="role-directory"', "Ban an IP address") +
-el("form", 'method="post" action="/moderation" class="role-form ban-form"',
+el("h3", 'class="role-directory"', "Ban a user's IP address") +
+(ipBanOptions
+? el("form", 'method="post" action="/moderation" class="role-form ban-form"',
 voidEl("input", 'type="hidden" name="action" value="ip-ban"') +
-el("label", "", "IP address " + voidEl("input", 'type="text" name="ip" autocomplete="off" required')) +
+el("label", "", "User " + el("select", 'name="user_id" required',
+el("option", 'value="" selected disabled', "Select a user") + ipBanOptions)) +
 el("label", "", "Reason " + voidEl("input", 'type="text" name="reason" maxlength="200"')) +
-el("button", 'type="submit"', "Ban IP")
-);
+el("button", 'type="submit"', "Ban user's IP")
+)
+: el("p", 'class="hint"', "No users have a saved IP address yet."));
 }
 
 const { results: activeBans } = await env.DB.prepare(
