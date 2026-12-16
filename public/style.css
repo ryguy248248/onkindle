@@ -86,6 +86,45 @@ button.link {
 .empty { padding: 16px 0; font-style: italic; }
 .hint { font-size: 16px; margin: 4px 0 0; }
 
+.chat-page .chat-header {
+  border: 2px solid #000;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+}
+.chat-page .bar { margin-bottom: 10px; }
+.chat-page .bar a { font-weight: bold; }
+.chat-page .chat-identity { margin: 8px 0 2px; overflow-wrap: break-word; }
+.chat-page .chat-links { margin: 2px 0 0; font-size: 16px; }
+.chat-page .mod-link { display: inline-block; margin: 4px 0 0 8px; }
+.chat-page .notice { margin: 12px 0; }
+.chat-page .send {
+  display: block;
+  margin: 14px 0 10px;
+  padding: 10px 12px;
+  border: 2px solid #000;
+}
+.chat-page .send-controls { display: table; width: 100%; table-layout: fixed; }
+.chat-page .send-controls input,
+.chat-page .send-controls button { display: table-cell; vertical-align: middle; }
+.chat-page .send-controls input { width: 100%; }
+.chat-page .send-controls button { width: 1%; padding: 8px 14px; }
+.chat-page .composer-hint { margin: 6px 0 0; font-size: 15px; }
+.chat-page .chat-livebar { display: table; width: 100%; margin: 8px 0 12px; }
+.chat-page .chat-livebar .status { display: table-cell; width: 50%; vertical-align: top; }
+.chat-page .chat-livebar .online-counter { text-align: right; }
+.chat-page .messages { border: 0; }
+.chat-page .msg {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid #000;
+  border-left: 4px solid #000;
+}
+.chat-page .msg .text { margin-top: 5px; }
+.chat-page .empty { border: 2px dashed #000; padding: 12px; }
+.chat-page a:focus,
+.chat-page button:focus,
+.chat-page input:focus { outline: 3px dashed #000; outline-offset: 2px; }
+
 .avatar { vertical-align: middle; border: 1px solid #000; background: #fff; }
 .msg .avatar { width: 24px; height: 24px; }
 .shade-0 { background: #fff; }

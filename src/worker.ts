@@ -313,22 +313,28 @@ export default {
       const listHtml = recent.length ? recent.map(renderMessage).join("\n") : el("li", 'class="empty" id="empty"', "No messages yet. Say hello!");
 
       const html =
+        el("main", 'class="chat-page"',
+        el("header", 'class="chat-header"',
         el("div", 'class="bar"',
           el("span", "", el("a", 'href="/profile"', renderAvatar(profileRow?.avatar ?? null) + " Edit profile picture")) +
-           
-el("form", 'method="post" action="/auth/logout" class="inline"', el("button", 'type="submit" class="link"', "Log out"))
-) +
-el("p", 'class="hint"', "Chatting as " + el("strong", "", escapeHtml(user.username)) + " " + roleBadges + " " + modLink) +
-el("p", 'class="hint"', el("a", 'href="/updates"', "Site updates")) +
+          el("form", 'method="post" action="/auth/logout" class="inline"', el("button", 'type="submit" class="link"', "Log out"))
+        ) +
+        el("p", 'class="chat-identity"', "Chatting as " + el("strong", "", escapeHtml(user.username)) + " " + roleBadges + " " + modLink) +
+        el("p", 'class="chat-links"', el("a", 'href="/updates"', "Site updates"))) +
 noticeFor(url) +
-el("form", 'id="send" method="post" action="/api/messages" class="send"',
+el("form", 'id="send" method="post" action="/api/messages" class="send chat-composer"',
 el("label", 'for="body" class="sr"', "Message") +
+el("div", 'class="send-controls"',
 voidEl("input", 'id="body" name="body" type="text" maxlength="500" autocomplete="off" placeholder="Say something…" required') +
 el("button", 'type="submit"', "Send")
 ) +
+el("p", 'class="composer-hint"', "Messages are limited to 500 characters.")
+) +
+el("div", 'class="chat-livebar"',
 el("p", 'class="status" id="status"', "Newest messages are at the top. " + el("a", 'href="/"', "Refresh")) +
-el("p", 'class="status online-counter"', "Online now: " + el("span", 'id="online-count"', "…")) +
-el("ul", 'id="messages" class="messages" data-latest="' + latestId + '"', listHtml);
+el("p", 'class="status online-counter"', "Online now: " + el("span", 'id="online-count"', "…"))
+) +
+el("ul", 'id="messages" class="messages" data-latest="' + latestId + '"', listHtml));
 const head = el("noscript", "", voidEl("meta", 'http-equiv="refresh" content="30"')) + el("script", 'src="/chat.js" defer', "");
 return page("Chat · onkindle", html, head);
 }
