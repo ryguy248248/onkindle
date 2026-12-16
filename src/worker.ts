@@ -340,7 +340,7 @@ export default {
           )
         );
 const head = el("noscript", "", voidEl("meta", 'http-equiv="refresh" content="30"')) + el("script", 'src="/chat.js" defer', "");
-return page("Chat · onkindle", html, head);
+return page("Chat · onkindle", html, head, "chat-wrap");
 }
 if (path === "/api/online") {
 if (!user) return Response.json({ error: "unauthorized" }, { status: 401 });
