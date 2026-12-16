@@ -3,6 +3,7 @@
 // still works: the form posts normally and the page refreshes every 30s.
 (function () {
   var list = document.getElementById("messages");
+  var scrollArea = document.getElementById("chat-scroll");
   var form = document.getElementById("send");
   var input = document.getElementById("body");
   var status = document.getElementById("status");
@@ -22,6 +23,24 @@
 
   function setStatus(text) {
     if (status) status.innerHTML = text;
+  }
+
+  function isAtBottom() {
+    if (scrollArea && scrollArea.scrollHeight > scrollArea.clientHeight) {
+      return scrollArea.scrollHeight - scrollArea.scrollTop - scrollArea.clientHeight <= 48;
+    }
+    var pageTop = document.documentElement.scrollTop || document.body.scrollTop;
+    var pageHeight = document.documentElement.scrollHeight || document.body.scrollHeight;
+    var viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+    return pageTop + viewportHeight >= pageHeight - 48;
+  }
+
+  function scrollToBottom() {
+    if (scrollArea && scrollArea.scrollHeight > scrollArea.clientHeight) {
+      scrollArea.scrollTop = scrollArea.scrollHeight;
+    } else {
+      window.scrollTo(0, document.documentElement.scrollHeight || document.body.scrollHeight);
+    }
   }
 
   function request(method, url, body, done) {
@@ -46,12 +65,14 @@
       if (code === 401) { setStatus(ERRORS.unauthorized); return; }
       if (code !== 200 || !data) { setStatus("Connection lost. Retrying…"); return; }
       if (data.html) {
+        var followLatest = isAtBottom();
         var empty = document.getElementById("empty");
         if (empty) empty.parentNode.removeChild(empty);
-        list.innerHTML = data.html + list.innerHTML;
+        list.innerHTML = list.innerHTML + data.html;
         latest = data.latest;
+        if (followLatest) scrollToBottom();
       }
-      setStatus("Live · newest at the top");
+      setStatus("Live · new messages at the bottom");
     });
   }
 
@@ -82,7 +103,8 @@
     return false;
   };
 
-  setStatus("Live · newest at the top");
+  setStatus("Live · new messages at the bottom");
+  scrollToBottom();
   updateOnlineCount();
   setInterval(poll, POLL_MS);
   setInterval(updateOnlineCount, 30000);
