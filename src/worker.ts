@@ -507,6 +507,95 @@ createForm +
 (entries ? `<ul class="update-list">${entries}</ul>` : '<p class="hint">No updates have been posted yet.</p>');
 return page("Site updates · onkindle", html);
 }
+        if (path === "/neighborhood") {
+      if (req.method !== "GET" && req.method !== "POST") {
+        return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, POST" } });
+      }
+      if (req.method === "POST") {
+        if (!user) return redirect("/?n=forbidden");
+        if (!isSameOrigin(req)) return new Response("Forbidden", { status: 403 });
+        if (!req.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded")) {
+          return new Response("Unsupported form type", { status: 415 });
+        }
+
+        const form = await req.formData();
+        const action = String(form.get("action") || "");
+
+        if (action === "delete") {
+          const idValue = String(form.get("id") || "");
+          if (!/^[1-9]\d*$/.test(idValue) || !Number.isSafeInteger(Number(idValue))) {
+            return redirect("/neighborhood?n=invalid");
+          }
+          const postId = Number(idValue);
+          if (canModerate(user.roles)) {
+            await env.DB.prepare("DELETE FROM neighborhood_posts WHERE id = ?").bind(postId).run();
+          } else {
+            await env.DB.prepare("DELETE FROM neighborhood_posts WHERE id = ? AND user_id = ?").bind(postId, user.id).run();
+          }
+          return redirect("/neighborhood?n=deleted");
+        }
+
+        if (action === "create") {
+          const titleValue = form.get("title");
+          const bodyValue = form.get("body");
+          if (typeof titleValue !== "string" || typeof bodyValue !== "string") {
+            return redirect("/neighborhood?n=invalid");
+          }
+          const title = titleValue.trim();
+          const body = bodyValue.trim();
+          if (!title || title.length > 120 || !body || body.length > 2000) {
+            return redirect("/neighborhood?n=invalid");
+          }
+          await env.DB.prepare(
+            "INSERT INTO neighborhood_posts (user_id, author, title, body, created_at) VALUES (?, ?, ?, ?, ?)"
+          )
+            .bind(user.id, user.username, title, body, Date.now())
+            .run();
+          return redirect("/neighborhood?n=created");
+        }
+
+        return redirect("/neighborhood?n=invalid");
+      }
+
+      const result = url.searchParams.get("n");
+      const feedback = result === "created" ? notice("Post published to the neighborhood.")
+        : result === "deleted" ? notice("Post deleted.")
+        : result === "invalid" ? notice("Check the title and message, then try again.", "error")
+        : "";
+
+      const createForm = user
+        ? `<h3 class="role-directory">Post to the neighborhood</h3>
+<form method="post" action="/neighborhood" class="update-form">
+<input type="hidden" name="action" value="create">
+<label>Title <input name="title" type="text" maxlength="120" required></label>
+<label>Message <textarea name="body" maxlength="2000" rows="5" required></textarea></label>
+<p class="hint">Posting as ${escapeHtml(user.username)}. Plain text only; up to 2,000 characters.</p>
+<button type="submit">Publish post</button>
+</form>`
+        : `<p class="hint"><a href="/">Log in on the chat page</a> to post in the neighborhood.</p>`;
+
+      const { results } = await env.DB.prepare(
+        "SELECT id, user_id, author, title, body, created_at FROM neighborhood_posts ORDER BY created_at DESC, id DESC LIMIT 100"
+      ).all<{ id: number; user_id: string; author: string; title: string; body: string; created_at: number }>();
+
+      const entries = results.map((post) => {
+        const canDelete = user !== null && (user.id === post.user_id || canModerate(user.roles));
+        const deleteBtn = canDelete
+          ? `<form method="post" action="/neighborhood" style="margin-top:8px"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="${post.id}"><button type="submit" class="secondary">Delete</button></form>`
+          : "";
+        return `<li><h3>${escapeHtml(post.title)}</h3><p class="hint">Posted by ${escapeHtml(post.author)}</p><p>${escapeHtml(post.body)}</p>${deleteBtn}</li>`;
+      }).join("");
+
+      const html =
+        el("p", 'class="hint"', el("a", 'href="/"', "Back to chat")) +
+        el("h2", "", "Neighborhood") +
+        el("p", 'class="lede"', "Community posts from around onkindle.") +
+        feedback +
+        createForm +
+        (entries ? `<ul class="update-list">${entries}</ul>` : '<p class="hint">No neighborhood posts yet.</p>');
+      return page("Neighborhood · onkindle", html);
+    }
+
 if (path === "/moderation") {
 if (!user) return redirect("/");
 if (!canModerate(user.roles)) return new Response("Only chat staff can open this page.", { status: 403 });
