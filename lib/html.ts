@@ -10,7 +10,8 @@ export function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
-export function page(title: string, body: string, extraHead = ""): Response {
+export function page(title: string, body: string, extraHead = "", wrapClass = ""): Response {
+  const wrapClassAttr = wrapClass ? " " + escapeHtml(wrapClass) : "";
   const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -21,7 +22,7 @@ export function page(title: string, body: string, extraHead = ""): Response {
 ${extraHead}
 </head>
 <body>
-<div class="wrap">
+<div class="wrap${wrapClassAttr}">
 <h1 class="brand"><a href="/">onkindle</a></h1>
 ${body}
 </div>

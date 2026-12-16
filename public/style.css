@@ -91,6 +91,7 @@ button.link {
   padding: 10px 12px;
   margin-bottom: 14px;
 }
+.wrap.chat-wrap { max-width: 1080px; }
 .chat-page .bar { margin-bottom: 10px; }
 .chat-page .bar a { font-weight: bold; }
 .chat-page .chat-identity { margin: 8px 0 2px; overflow-wrap: break-word; }
@@ -135,7 +136,7 @@ button.link {
     display: flex;
     flex-direction: column;
     height: calc(100vh - 124px);
-    min-height: 260px;
+    min-height: 420px;
   }
   .chat-page .chat-header,
   .chat-page .chat-livebar,
