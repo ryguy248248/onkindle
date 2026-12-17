@@ -409,8 +409,7 @@ export default {
       })();
       </script>`;
 
-      })();
-      </script>`;
+     
 
 return page("Chat · onkindle", html, head, "chat-wrap");
 }
