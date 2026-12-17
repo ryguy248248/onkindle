@@ -403,12 +403,15 @@ export default {
                   userScrolledUp = false;
                   var target = this.getAttribute('data-reply-to');
                   var snip = this.getAttribute('data-reply-snip');
-                  var input = document.getElementById('body');
-                  if (box) box.scrollTop = box.scrollHeight;
-                  if (input) {
-                    input.value = '@' + target + ' ("' + snip + '") → ';
-                    if (input.scrollIntoView) input.scrollIntoView(false);
-                    input.focus();
+
+                                 var input = document.getElementById('body') || document.querySelector('input[name="body"], textarea[name="body"], form input[type="text"]');
+               if (box) box.scrollTop = box.scrollHeight;
+               if (input) {
+                 input.value = '@' + target + ' ("' + snip + '") → ';
+                 if (input.scrollIntoView) input.scrollIntoView(false);
+                 window.scrollTo(0, document.body.scrollHeight);
+                 input.focus();
+
                     if (input.setSelectionRange) {
                       input.setSelectionRange(input.value.length, input.value.length);
                     }
