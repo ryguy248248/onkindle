@@ -434,8 +434,8 @@ export default {
       })();
       </script>`;
 
-      })();
-      </script>`;
+      
+      
 
      
 
