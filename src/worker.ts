@@ -320,9 +320,9 @@ export default {
               el("form", 'method="post" action="/auth/logout" class="inline"', el("button", 'type="submit" class="link"', "Log out"))
             ) +
             el("p", 'class="chat-identity"', "Chatting as " + el("strong", "", `<a href="/u/${encodeURIComponent(user.username)}">${escapeHtml(user.username)}</a>`) + " " + roleBadges + " " + modLink) +
+el("p", 'class="chat-links"', el("a", 'href="/mail"', "Mail") + " · " + el("a", 'href="/members"', "Members") + " · " + el("a", 'href="/neighborhood"', "Neighborhood") + " · " + el("a", 'href="/cookies"', "Cookies") + " · " + el("a", 'href="/updates"', "Site updates"))
 
-          el("p", 'class="chat-links"', el("a", 'href="/members"', "Members") + " · " + el("a", 'href="/neighborhood"', "Neighborhood") + " · " + el("a", 'href="/cookies"', "Cookies") + " · " + el("a", 'href="/updates"', "Site updates"))
-
+          
 
           ) +
           noticeFor(url) +
@@ -1076,6 +1076,134 @@ return page("Site updates · onkindle", html);
       return page(`${targetUser.username} · onkindle`, html);
     }
 
+    if (path === "/mail") {
+      if (req.method !== "GET" && req.method !== "POST") {
+        return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, POST" } });
+      }
+      if (!user) {
+        return redirect("/?n=forbidden");
+      }
+
+      if (req.method === "POST") {
+        if (!isSameOrigin(req)) return new Response("Forbidden", { status: 403 });
+        if (!req.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded")) {
+          return new Response("Unsupported form type", { status: 415 });
+        }
+
+        const form = await req.formData();
+        const action = String(form.get("action") || "");
+
+        if (action === "send-dm") {
+          const toName = String(form.get("to") || "").trim();
+          const body = String(form.get("body") || "").trim();
+
+          if (!toName || !body || body.length > 500) {
+            return redirect("/mail?n=invalid");
+          }
+
+          const target = await env.DB.prepare(
+            "SELECT id, username FROM users WHERE lower(username) = lower(?)"
+          )
+            .bind(toName)
+            .first<{ id: string; username: string }>();
+
+          if (!target) {
+            return redirect("/mail?n=notfound");
+          }
+
+          await env.DB.prepare(
+            "INSERT INTO direct_messages (sender_id, sender_name, recipient_id, recipient_name, body, is_read, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)"
+          )
+            .bind(user.id, user.username, target.id, target.username, body, Date.now())
+            .run();
+
+          return redirect("/mail?n=sent");
+        }
+
+        if (action === "delete-dm") {
+          const idVal = String(form.get("id") || "");
+          if (!/^[1-9]\d*$/.test(idVal)) return redirect("/mail?n=invalid");
+          const dmId = Number(idVal);
+          await env.DB.prepare(
+            "DELETE FROM direct_messages WHERE id = ? AND (recipient_id = ? OR sender_id = ?)"
+          )
+            .bind(dmId, user.id, user.id)
+            .run();
+          return redirect("/mail?n=deleted");
+        }
+      }
+
+      await env.DB.prepare(
+        "UPDATE direct_messages SET is_read = 1 WHERE recipient_id = ? AND is_read = 0"
+      )
+        .bind(user.id)
+        .run();
+
+      const { results: inbox } = await env.DB.prepare(
+        "SELECT id, sender_name, body, created_at FROM direct_messages WHERE recipient_id = ? ORDER BY created_at DESC, id DESC LIMIT 50"
+      )
+        .bind(user.id)
+        .all<{ id: number; sender_name: string; body: string; created_at: number }>();
+
+      const { results: sent } = await env.DB.prepare(
+        "SELECT id, recipient_name, body, created_at FROM direct_messages WHERE sender_id = ? ORDER BY created_at DESC, id DESC LIMIT 30"
+      )
+        .bind(user.id)
+        .all<{ id: number; recipient_name: string; body: string; created_at: number }>();
+
+      const nParam = url.searchParams.get("n");
+      const feedback =
+        nParam === "sent"
+          ? notice("Direct message sent!")
+          : nParam === "notfound"
+          ? notice("No user found with that username.", "error")
+          : nParam === "deleted"
+          ? notice("Message deleted.")
+          : nParam === "invalid"
+          ? notice("Enter a username and a message under 500 characters.", "error")
+          : "";
+
+      const inboxHtml = inbox.length
+        ? `<ul class="update-list">` +
+          inbox
+            .map(
+              (m) =>
+                `<li><strong>From <a href="/u/${encodeURIComponent(m.sender_name)}">${escapeHtml(m.sender_name)}</a></strong> <span class="hint">(${updateDate(m.created_at)})</span><br>${escapeHtml(m.body)} <form method="post" action="/mail" class="inline"><input type="hidden" name="action" value="delete-dm"><input type="hidden" name="id" value="${m.id}"><button type="submit" class="link">Delete</button></form></li>`
+            )
+            .join("") +
+          `</ul>`
+        : '<p class="hint">Your inbox is empty.</p>';
+
+      const sentHtml = sent.length
+        ? `<ul class="update-list">` +
+          sent
+            .map(
+              (m) =>
+                `<li><strong>To <a href="/u/${encodeURIComponent(m.recipient_name)}">${escapeHtml(m.recipient_name)}</a></strong> <span class="hint">(${updateDate(m.created_at)})</span><br>${escapeHtml(m.body)} <form method="post" action="/mail" class="inline"><input type="hidden" name="action" value="delete-dm"><input type="hidden" name="id" value="${m.id}"><button type="submit" class="link">Delete</button></form></li>`
+            )
+            .join("") +
+          `</ul>`
+        : '<p class="hint">No sent messages yet.</p>';
+
+      const html =
+        el("p", 'class="hint"', '<a href="/">Back to chat</a> · <a href="/members">Members</a> · <a href="/neighborhood">Neighborhood</a>') +
+        el("h2", "", "Direct Messages") +
+        el("p", 'class="lede"', "Send a private note by typing a member's exact username.") +
+        feedback +
+        `<h3 class="role-directory">Send a DM</h3>
+<form method="post" action="/mail" class="update-form">
+  <input type="hidden" name="action" value="send-dm">
+  <label>Recipient Username <input name="to" type="text" maxlength="30" placeholder="Type exact username..." required></label>
+  <label>Message <textarea name="body" rows="3" maxlength="500" placeholder="Write your private message..." required></textarea></label>
+  <button type="submit">Send Direct Message</button>
+</form>` +
+        `<h3 class="role-directory">Inbox (${inbox.length})</h3>` +
+        inboxHtml +
+        `<h3 class="role-directory">Sent (${sent.length})</h3>` +
+        sentHtml;
+
+      return page("Mail · onkindle", html);
+    }
      
     
      
