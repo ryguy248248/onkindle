@@ -320,7 +320,8 @@ export default {
               el("form", 'method="post" action="/auth/logout" class="inline"', el("button", 'type="submit" class="link"', "Log out"))
             ) +
             el("p", 'class="chat-identity"', "Chatting as " + el("strong", "", escapeHtml(user.username)) + " " + roleBadges + " " + modLink) +
-           el("p", 'class="chat-links"', el("a", 'href="/neighborhood"', "Neighborhood") + " · " + el("a", 'href="/cookies"', "Cookies") + " · " + el("a", 'href="/updates"', "Site updates"))
+          el("p", 'class="chat-links"', el("a", 'href="/members"', "Members") + " · " + el("a", 'href="/neighborhood"', "Neighborhood") + " · " + el("a", 'href="/cookies"', "Cookies") + " · " + el("a", 'href="/updates"', "Site updates"))
+
 
           ) +
           noticeFor(url) +
@@ -859,7 +860,201 @@ return page("Site updates · onkindle", html);
       return page("Cookie Clicker · onkindle", html);
     }
 
-    
+    if (path === "/members") {
+      const { results: members } = await env.DB.prepare(
+        `SELECT u.username, p.status, p.reading, COALESCE(c.cookies, 0) AS cookies
+         FROM users u
+         LEFT JOIN user_profiles p ON p.user_id = u.id
+         LEFT JOIN cookie_scores c ON c.user_id = u.id
+         ORDER BY u.username ASC LIMIT 200`
+      ).all<{ username: string; status: string | null; reading: string | null; cookies: number }>();
+
+      const listHtml = members.length
+        ? members
+            .map((m) => {
+              const statusLine = m.status ? ` — <em>"${escapeHtml(m.status)}"</em>` : "";
+              const readingLine = m.reading ? `<br><span class="hint">Reading: ${escapeHtml(m.reading)} · ${m.cookies.toLocaleString()} cookies</span>` : `<br><span class="hint">${m.cookies.toLocaleString()} cookies</span>`;
+              return `<li><a href="/u/${encodeURIComponent(m.username)}"><strong>${escapeHtml(m.username)}</strong></a>${statusLine}${readingLine}</li>`;
+            })
+            .join("")
+        : '<p class="hint">No members found.</p>';
+
+      const myLink = user ? ` · <a href="/u/${encodeURIComponent(user.username)}">My Profile</a>` : "";
+      const html =
+        el("p", 'class="hint"', `<a href="/">Back to chat</a> · <a href="/neighborhood">Neighborhood</a> · <a href="/cookies">Cookies</a>${myLink}`) +
+        el("h2", "", "Members Directory") +
+        el("p", 'class="lede"', "Click any member to view their bio, stats, and guestbook.") +
+        `<ul class="update-list">${listHtml}</ul>`;
+
+      return page("Members · onkindle", html);
+    }
+
+    if (path.startsWith("/u/")) {
+      const targetName = decodeURIComponent(path.slice(3)).trim();
+      if (!targetName) return redirect("/members");
+
+      const targetUser = await env.DB.prepare(
+        "SELECT id, username FROM users WHERE lower(username) = lower(?)"
+      )
+        .bind(targetName)
+        .first<{ id: string; username: string }>();
+
+      if (!targetUser) {
+        return page("User not found · onkindle", el("p", "", "That user does not exist.") + el("p", "", '<a href="/members">Back to Members</a>'));
+      }
+
+      const isOwner = user !== null && user.id === targetUser.id;
+      const profileUrl = `/u/${encodeURIComponent(targetUser.username)}`;
+
+      if (req.method === "POST") {
+        if (!user) return redirect("/?n=forbidden");
+        if (!isSameOrigin(req)) return new Response("Forbidden", { status: 403 });
+        if (!req.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded")) {
+          return new Response("Unsupported form type", { status: 415 });
+        }
+
+        const form = await req.formData();
+        const action = String(form.get("action") || "");
+
+        if (action === "update-profile") {
+          if (!isOwner) return new Response("Forbidden", { status: 403 });
+          const bio = String(form.get("bio") || "").trim().slice(0, 500);
+          const reading = String(form.get("reading") || "").trim().slice(0, 120);
+          const status = String(form.get("status") || "").trim().slice(0, 100);
+          const favQuote = String(form.get("fav_quote") || "").trim().slice(0, 200);
+
+          await env.DB.prepare(
+            `INSERT INTO user_profiles (user_id, bio, reading, status, fav_quote, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?)
+             ON CONFLICT(user_id) DO UPDATE SET
+               bio = excluded.bio,
+               reading = excluded.reading,
+               status = excluded.status,
+               fav_quote = excluded.fav_quote,
+               updated_at = excluded.updated_at`
+          )
+            .bind(user.id, bio, reading, status, favQuote, Date.now())
+            .run();
+
+          return redirect(`${profileUrl}?n=saved`);
+        }
+
+        if (action === "sign-guestbook") {
+          const body = String(form.get("body") || "").trim();
+          if (!body || body.length > 300) return redirect(`${profileUrl}?n=invalid`);
+          await env.DB.prepare(
+            "INSERT INTO profile_guestbook (profile_user_id, author_id, author_name, body, created_at) VALUES (?, ?, ?, ?, ?)"
+          )
+            .bind(targetUser.id, user.id, user.username, body, Date.now())
+            .run();
+          return redirect(`${profileUrl}?n=signed`);
+        }
+
+        if (action === "delete-guestbook") {
+          const idVal = String(form.get("id") || "");
+          if (!/^[1-9]\d*$/.test(idVal)) return redirect(`${profileUrl}?n=invalid`);
+          const noteId = Number(idVal);
+          if (isOwner || canModerate(user.roles)) {
+            await env.DB.prepare("DELETE FROM profile_guestbook WHERE id = ? AND profile_user_id = ?").bind(noteId, targetUser.id).run();
+          } else {
+            await env.DB.prepare("DELETE FROM profile_guestbook WHERE id = ? AND author_id = ?").bind(noteId, user.id).run();
+          }
+          return redirect(`${profileUrl}?n=deleted`);
+        }
+      }
+
+      const prof = await env.DB.prepare(
+        "SELECT bio, reading, status, fav_quote FROM user_profiles WHERE user_id = ?"
+      )
+        .bind(targetUser.id)
+        .first<{ bio: string; reading: string; status: string; fav_quote: string }>();
+
+      const cookieRow = await env.DB.prepare(
+        "SELECT cookies, per_click, per_sec FROM cookie_scores WHERE user_id = ?"
+      )
+        .bind(targetUser.id)
+        .first<{ cookies: number; per_click: number; per_sec: number }>();
+
+      const postCountRow = await env.DB.prepare(
+        "SELECT COUNT(*) AS cnt FROM neighborhood_posts WHERE user_id = ?"
+      )
+        .bind(targetUser.id)
+        .first<{ cnt: number }>();
+
+      const { results: wallNotes } = await env.DB.prepare(
+        "SELECT id, author_id, author_name, body FROM profile_guestbook WHERE profile_user_id = ? ORDER BY created_at DESC, id DESC LIMIT 50"
+      )
+        .bind(targetUser.id)
+        .all<{ id: number; author_id: string; author_name: string; body: string }>();
+
+      const nParam = url.searchParams.get("n");
+      const feedback = nParam === "saved" ? notice("Profile updated!")
+        : nParam === "signed" ? notice("Note added to guestbook!")
+        : nParam === "deleted" ? notice("Note deleted.")
+        : nParam === "invalid" ? notice("Check your text length and try again.", "error")
+        : "";
+
+      const bioText = prof?.bio ? escapeHtml(prof.bio) : '<span class="hint">No bio written yet.</span>';
+      const statusText = prof?.status ? escapeHtml(prof.status) : "Chilling on Kindle";
+      const readingText = prof?.reading ? escapeHtml(prof.reading) : "Nothing listed yet";
+      const quoteText = prof?.fav_quote ? `<blockquote>"${escapeHtml(prof.fav_quote)}"</blockquote>` : "";
+      const cookiesTotal = cookieRow ? cookieRow.cookies.toLocaleString() : "0";
+      const postsTotal = postCountRow ? postCountRow.cnt : 0;
+
+      const editSection = isOwner
+        ? `<h3 class="role-directory">Edit Your Profile</h3>
+<form method="post" action="${profileUrl}" class="update-form">
+  <input type="hidden" name="action" value="update-profile">
+  <label>Current Mood / Status <input name="status" type="text" maxlength="100" value="${escapeHtml(prof?.status || "")}" placeholder="e.g. Reading late at night"></label>
+  <label>Currently Reading <input name="reading" type="text" maxlength="120" value="${escapeHtml(prof?.reading || "")}" placeholder="e.g. Dune by Frank Herbert"></label>
+  <label>Bio <textarea name="bio" rows="4" maxlength="500" placeholder="Tell the neighborhood about yourself...">${escapeHtml(prof?.bio || "")}</textarea></label>
+  <label>Favorite Quote <input name="fav_quote" type="text" maxlength="200" value="${escapeHtml(prof?.fav_quote || "")}" placeholder="Your favorite line from a book"></label>
+  <button type="submit">Save Profile</button>
+</form>`
+        : "";
+
+      const signForm = user
+        ? `<form method="post" action="${profileUrl}" style="margin:12px 0; display:flex; gap:6px;">
+  <input type="hidden" name="action" value="sign-guestbook">
+  <input name="body" type="text" maxlength="300" placeholder="Leave a note on ${escapeHtml(targetUser.username)}'s wall..." required style="flex:1;">
+  <button type="submit">Sign Wall</button>
+</form>`
+        : `<p class="hint"><a href="/">Log in</a> to sign ${escapeHtml(targetUser.username)}'s guestbook.</p>`;
+
+      const wallHtml = wallNotes.length
+        ? `<ul class="update-list">` +
+          wallNotes
+            .map((w) => {
+              const canDel = user !== null && (isOwner || user.id === w.author_id || canModerate(user.roles));
+              const delBtn = canDel
+                ? ` <form method="post" action="${profileUrl}" class="inline"><input type="hidden" name="action" value="delete-guestbook"><input type="hidden" name="id" value="${w.id}"><button type="submit" class="link">Delete</button></form>`
+                : "";
+              return `<li><a href="/u/${encodeURIComponent(w.author_name)}"><strong>${escapeHtml(w.author_name)}</strong></a>: ${escapeHtml(w.body)}${delBtn}</li>`;
+            })
+            .join("") +
+          `</ul>`
+        : '<p class="hint">No guestbook notes yet. Be the first to say hi!</p>';
+
+      const html =
+        el("p", 'class="hint"', '<a href="/">Back to chat</a> · <a href="/members">All Members</a> · <a href="/neighborhood">Neighborhood</a>') +
+        el("h2", "", `${escapeHtml(targetUser.username)}'s Profile`) +
+        feedback +
+        `<div style="border:2px solid #000; padding:12px; margin:12px 0;">
+          <p style="margin:4px 0;"><strong>Status:</strong> ${statusText}</p>
+          <p style="margin:4px 0;"><strong>Currently Reading:</strong> ${readingText}</p>
+          <p style="margin:4px 0;"><strong>Stats:</strong> ${cookiesTotal} cookies baked · ${postsTotal} neighborhood posts</p>
+          <hr style="border:1px solid #000; margin:10px 0;">
+              <p style="margin:4px 0;"><strong>About ${escapeHtml(targetUser.username)}:</strong><br>${bioText}</p>
+          ${quoteText}
+        </div>` +
+        editSection +
+        `<h3 class="role-directory">${escapeHtml(targetUser.username)}'s Guestbook</h3>` +
+        signForm +
+        wallHtml;
+
+      return page(`${targetUser.username} · onkindle`, html);
+    }
+
      
     
      
