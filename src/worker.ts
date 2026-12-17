@@ -342,7 +342,8 @@ export default {
             el("p", 'class="composer-hint"', "Messages are limited to 500 characters.")
           )
         );
-      voidEl("meta", 'http-equiv="refresh" content="30"') + el("script", 'src="/chat.js" defer', "") +
+            const head = el("noscript", "", voidEl("meta", 'http-equiv="refresh" content="30"')) + el("script", 'src="/chat.js" defer', "") +
+
       `<script>
       (function() {
         function linkNames() {
