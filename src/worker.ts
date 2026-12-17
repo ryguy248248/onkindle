@@ -351,7 +351,7 @@ export default {
         );
             const head = el("noscript", "", voidEl("meta", 'http-equiv="refresh" content="30"')) + el("script", 'src="/chat.js" defer', "") +
 
-               `<script>
+                   `<script>
       (function() {
         var userScrolledUp = false;
         var msgBox = document.getElementById('messages');
@@ -359,6 +359,29 @@ export default {
           msgBox.addEventListener('scroll', function() {
             var distFromBottom = msgBox.scrollHeight - msgBox.scrollTop - msgBox.clientHeight;
             userScrolledUp = distFromBottom > 60;
+          });
+
+          msgBox.addEventListener('click', function(e) {
+            var btn = e.target;
+            while (btn && btn !== msgBox && (!btn.className || btn.className.indexOf('reply-btn') === -1)) {
+              btn = btn.parentNode;
+            }
+            if (!btn || btn === msgBox) return;
+
+            userScrolledUp = false;
+            var target = btn.getAttribute('data-reply-to') || '';
+            var snip = btn.getAttribute('data-reply-snip') || '';
+            var input = document.getElementById('body') || document.querySelector('input[name="body"], textarea[name="body"], form input[type="text"]');
+            msgBox.scrollTop = msgBox.scrollHeight;
+            if (input) {
+              input.value = '@' + target + ' ("' + snip + '") → ';
+              if (input.scrollIntoView) input.scrollIntoView(false);
+              window.scrollTo(0, document.body.scrollHeight);
+              input.focus();
+              if (input.setSelectionRange) {
+                input.setSelectionRange(input.value.length, input.value.length);
+              }
+            }
           });
         }
 
@@ -372,16 +395,14 @@ export default {
             if (li.className.indexOf('empty') !== -1) continue;
 
             var whoEl = li.querySelector('.who');
-            if (whoEl && !whoEl.dataset.linked) {
+            if (whoEl && !whoEl.querySelector('a')) {
               var name = (whoEl.textContent || '').replace(/:$/, '').trim();
               if (name) {
-                whoEl.dataset.linked = '1';
                 whoEl.innerHTML = '<a href="/u/' + encodeURIComponent(name) + '">' + whoEl.innerHTML + '</a>';
               }
             }
 
-            if (!li.dataset.replyReady) {
-              li.dataset.replyReady = '1';
+            if (!li.querySelector('.reply-btn')) {
               var authorName = whoEl ? (whoEl.textContent || '').replace(/:$/, '').trim() : '';
               var bodyEl = li.querySelector('.body, p, div:last-child') || li;
               var rawText = (bodyEl.textContent || '').trim();
@@ -393,30 +414,12 @@ export default {
               if (authorName) {
                 var btn = document.createElement('button');
                 btn.type = 'button';
-                btn.className = 'link';
+                btn.className = 'link reply-btn';
                 btn.style.marginLeft = '8px';
                 btn.style.fontSize = '0.85em';
                 btn.textContent = 'Reply';
                 btn.setAttribute('data-reply-to', authorName);
                 btn.setAttribute('data-reply-snip', snippet);
-                btn.onclick = function() {
-                  userScrolledUp = false;
-                  var target = this.getAttribute('data-reply-to');
-                  var snip = this.getAttribute('data-reply-snip');
-
-                                 var input = document.getElementById('body') || document.querySelector('input[name="body"], textarea[name="body"], form input[type="text"]');
-               if (box) box.scrollTop = box.scrollHeight;
-               if (input) {
-                 input.value = '@' + target + ' ("' + snip + '") → ';
-                 if (input.scrollIntoView) input.scrollIntoView(false);
-                 window.scrollTo(0, document.body.scrollHeight);
-                 input.focus();
-
-                    if (input.setSelectionRange) {
-                      input.setSelectionRange(input.value.length, input.value.length);
-                    }
-                  }
-                };
                 li.appendChild(btn);
               }
             }
@@ -428,6 +431,9 @@ export default {
         }
         enhanceMessages();
         setInterval(enhanceMessages, 800);
+      })();
+      </script>`;
+
       })();
       </script>`;
 
