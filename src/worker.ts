@@ -1076,7 +1076,7 @@ return page("Site updates · onkindle", html);
       return page(`${targetUser.username} · onkindle`, html);
     }
 
-    if (path === "/mail") {
+        if (path === "/mail") {
       if (req.method !== "GET" && req.method !== "POST") {
         return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, POST" } });
       }
@@ -1084,21 +1084,36 @@ return page("Site updates · onkindle", html);
         return redirect("/?n=forbidden");
       }
 
+      const withParam = (url.searchParams.get("with") || "").trim();
+
       if (req.method === "POST") {
         if (!isSameOrigin(req)) return new Response("Forbidden", { status: 403 });
         if (!req.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded")) {
           return new Response("Unsupported form type", { status: 415 });
         }
 
+        const isAjax = req.headers.get("x-requested-with") === "XMLHttpRequest";
         const form = await req.formData();
         const action = String(form.get("action") || "");
+
+        if (action === "open-chat") {
+          const targetName = String(form.get("to") || "").trim();
+          if (!targetName) return redirect("/mail?n=invalid");
+          const target = await env.DB.prepare(
+            "SELECT id, username FROM users WHERE lower(username) = lower(?)"
+          )
+            .bind(targetName)
+            .first<{ id: string; username: string }>();
+          if (!target) return redirect("/mail?n=notfound");
+          return redirect(`/mail?with=${encodeURIComponent(target.username)}`);
+        }
 
         if (action === "send-dm") {
           const toName = String(form.get("to") || "").trim();
           const body = String(form.get("body") || "").trim();
 
           if (!toName || !body || body.length > 500) {
-            return redirect("/mail?n=invalid");
+            return isAjax ? Response.json({ ok: false, error: "Message invalid or too long." }) : redirect("/mail?n=invalid");
           }
 
           const target = await env.DB.prepare(
@@ -1108,105 +1123,202 @@ return page("Site updates · onkindle", html);
             .first<{ id: string; username: string }>();
 
           if (!target) {
-            return redirect("/mail?n=notfound");
+            return isAjax ? Response.json({ ok: false, error: "User not found." }) : redirect("/mail?n=notfound");
           }
 
+          const now = Date.now();
           await env.DB.prepare(
             "INSERT INTO direct_messages (sender_id, sender_name, recipient_id, recipient_name, body, is_read, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)"
           )
-            .bind(user.id, user.username, target.id, target.username, body, Date.now())
+            .bind(user.id, user.username, target.id, target.username, body, now)
             .run();
 
-          return redirect("/mail?n=sent");
-        }
+          if (isAjax) {
+            return Response.json({ ok: true });
+          }
 
-        if (action === "delete-dm") {
-          const idVal = String(form.get("id") || "");
-          if (!/^[1-9]\d*$/.test(idVal)) return redirect("/mail?n=invalid");
-          const dmId = Number(idVal);
-          await env.DB.prepare(
-            "DELETE FROM direct_messages WHERE id = ? AND (recipient_id = ? OR sender_id = ?)"
-          )
-            .bind(dmId, user.id, user.id)
-            .run();
-          return redirect("/mail?n=deleted");
+          return redirect(`/mail?with=${encodeURIComponent(target.username)}`);
         }
       }
 
-      await env.DB.prepare(
-        "UPDATE direct_messages SET is_read = 1 WHERE recipient_id = ? AND is_read = 0"
-      )
-        .bind(user.id)
-        .run();
+      if (withParam) {
+        const partner = await env.DB.prepare(
+          "SELECT id, username FROM users WHERE lower(username) = lower(?)"
+        )
+          .bind(withParam)
+          .first<{ id: string; username: string }>();
 
-      const { results: inbox } = await env.DB.prepare(
-        "SELECT id, sender_name, body, created_at FROM direct_messages WHERE recipient_id = ? ORDER BY created_at DESC, id DESC LIMIT 50"
-      )
-        .bind(user.id)
-        .all<{ id: number; sender_name: string; body: string; created_at: number }>();
+        if (!partner) {
+          return redirect("/mail?n=notfound");
+        }
 
-      const { results: sent } = await env.DB.prepare(
-        "SELECT id, recipient_name, body, created_at FROM direct_messages WHERE sender_id = ? ORDER BY created_at DESC, id DESC LIMIT 30"
+        await env.DB.prepare(
+          "UPDATE direct_messages SET is_read = 1 WHERE sender_id = ? AND recipient_id = ? AND is_read = 0"
+        )
+          .bind(partner.id, user.id)
+          .run();
+
+        const { results: thread } = await env.DB.prepare(
+          `SELECT id, sender_name, body, created_at
+           FROM direct_messages
+           WHERE (sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?)
+           ORDER BY id DESC LIMIT 60`
+        )
+          .bind(user.id, partner.id, partner.id, user.id)
+          .all<{ id: number; sender_name: string; body: string; created_at: number }>();
+
+        const ordered = thread.reverse();
+
+        if (url.searchParams.get("json") === "1") {
+          return Response.json({
+            messages: ordered.map((m) => ({
+              id: m.id,
+              sender: m.sender_name,
+              body: m.body,
+              when: updateDate(m.created_at),
+            })),
+          });
+        }
+
+        const msgListHtml = ordered.length
+          ? ordered
+              .map(
+                (m) =>
+                  `<li class="msg" data-id="${m.id}"><a href="/u/${encodeURIComponent(m.sender_name)}"><strong>${escapeHtml(m.sender_name)}</strong></a> <span class="hint">(${updateDate(m.created_at)})</span><div>${escapeHtml(m.body)}</div></li>`
+              )
+              .join("")
+          : '<li class="empty" id="dm-empty">No messages yet. Say hi!</li>';
+
+        const partnerUrl = `/mail?with=${encodeURIComponent(partner.username)}`;
+
+        const html =
+          el("p", 'class="hint"', `<a href="/">Back to main chat</a> · <a href="/mail">All DMs</a> · <a href="/u/${encodeURIComponent(partner.username)}">${escapeHtml(partner.username)}'s Profile</a>`) +
+          el("h2", "", `DM Chat with ${escapeHtml(partner.username)}`) +
+          `<div id="dm-scroll" style="border:2px solid #000; padding:10px; max-height:360px; overflow-y:auto; margin:12px 0;">
+            <ul id="dm-messages" class="messages" style="list-style:none; padding:0; margin:0;">${msgListHtml}</ul>
+          </div>` +
+          `<form id="dm-form" method="post" action="${partnerUrl}" style="display:flex; gap:6px; margin-top:8px;">
+            <input type="hidden" name="action" value="send-dm">
+            <input type="hidden" name="to" value="${escapeHtml(partner.username)}">
+            <input id="dm-body" name="body" type="text" maxlength="500" autocomplete="off" placeholder="Message ${escapeHtml(partner.username)}..." required style="flex:1; padding:8px;">
+            <button type="submit" style="padding:8px 14px;">Send</button>
+          </form>` +
+          `<script>
+          (function() {
+            var box = document.getElementById('dm-scroll');
+            var list = document.getElementById('dm-messages');
+            var form = document.getElementById('dm-form');
+            var input = document.getElementById('dm-body');
+            if (box) box.scrollTop = box.scrollHeight;
+
+            function esc(s) {
+              return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+            }
+
+            function poll() {
+              var xhr = new XMLHttpRequest();
+              xhr.open('GET', '${partnerUrl}&json=1&_=' + Date.now(), true);
+              xhr.onreadystatechange = function() {
+                if (xhr.readyState !== 4 || xhr.status !== 200) return;
+                try {
+                  var data = JSON.parse(xhr.responseText);
+                  if (!data.messages || !list) return;
+                  var wasBottom = box ? (box.scrollHeight - box.scrollTop - box.clientHeight < 40) : true;
+                  if (data.messages.length === 0) return;
+                  var out = '';
+                  for (var i = 0; i < data.messages.length; i++) {
+                    var m = data.messages[i];
+                    out += '<li class="msg" data-id="' + m.id + '"><a href="/u/' + encodeURIComponent(m.sender) + '"><strong>' + esc(m.sender) + '</strong></a> <span class="hint">(' + esc(m.when) + ')</span><div>' + esc(m.body) + '</div></li>';
+                  }
+                  list.innerHTML = out;
+                  if (box && wasBottom) box.scrollTop = box.scrollHeight;
+                } catch (e) {}
+              };
+              xhr.send();
+            }
+
+            if (form) {
+              form.addEventListener('submit', function(e) {
+                e.preventDefault();
+                var text = (input.value || '').trim();
+                if (!text) return;
+                input.value = '';
+                var xhr = new XMLHttpRequest();
+                xhr.open('POST', '${partnerUrl}', true);
+                xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+                xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+                xhr.onreadystatechange = function() {
+                  if (xhr.readyState === 4) poll();
+                };
+                xhr.send('action=send-dm&to=' + encodeURIComponent('${partner.username}') + '&body=' + encodeURIComponent(text));
+              });
+            }
+
+            setInterval(poll, 3000);
+          })();
+          </script>`;
+
+        return page(`DM: ${partner.username} · onkindle`, html);
+      }
+
+      const { results: recentDms } = await env.DB.prepare(
+        `SELECT sender_id, sender_name, recipient_id, recipient_name, body, is_read, created_at
+         FROM direct_messages
+         WHERE sender_id = ? OR recipient_id = ?
+         ORDER BY id DESC LIMIT 100`
       )
-        .bind(user.id)
-        .all<{ id: number; recipient_name: string; body: string; created_at: number }>();
+        .bind(user.id, user.id)
+        .all<{ sender_id: string; sender_name: string; recipient_id: string; recipient_name: string; body: string; is_read: number; created_at: number }>();
+
+      const convos = new Map<string, { otherName: string; lastBody: string; unread: boolean; when: number }>();
+      for (const m of recentDms) {
+        const isIncoming = m.recipient_id === user.id;
+        const otherId = isIncoming ? m.sender_id : m.recipient_id;
+        const otherName = isIncoming ? m.sender_name : m.recipient_name;
+        if (!convos.has(otherId)) {
+          convos.set(otherId, {
+            otherName,
+            lastBody: (isIncoming ? "" : "You: ") + m.body,
+            unread: isIncoming && m.is_read === 0,
+            when: m.created_at,
+          });
+        }
+      }
 
       const nParam = url.searchParams.get("n");
       const feedback =
-        nParam === "sent"
-          ? notice("Direct message sent!")
-          : nParam === "notfound"
+        nParam === "notfound"
           ? notice("No user found with that username.", "error")
-          : nParam === "deleted"
-          ? notice("Message deleted.")
           : nParam === "invalid"
-          ? notice("Enter a username and a message under 500 characters.", "error")
+          ? notice("Please enter a valid username.", "error")
           : "";
 
-      const inboxHtml = inbox.length
+      const convoListHtml = convos.size
         ? `<ul class="update-list">` +
-          inbox
+          Array.from(convos.values())
             .map(
-              (m) =>
-                `<li><strong>From <a href="/u/${encodeURIComponent(m.sender_name)}">${escapeHtml(m.sender_name)}</a></strong> <span class="hint">(${updateDate(m.created_at)})</span><br>${escapeHtml(m.body)} <form method="post" action="/mail" class="inline"><input type="hidden" name="action" value="delete-dm"><input type="hidden" name="id" value="${m.id}"><button type="submit" class="link">Delete</button></form></li>`
+              (c) =>
+              `<li><a href="/mail?with=${encodeURIComponent(c.otherName)}"><strong>${escapeHtml(c.otherName)}</strong></a>${c.unread ? ' <span class="role-badge">NEW</span>' : ""} <span class="hint">(${updateDate(c.when)})</span><br><span class="hint">${escapeHtml(c.lastBody.slice(0, 80))}</span></li>`
             )
             .join("") +
           `</ul>`
-        : '<p class="hint">Your inbox is empty.</p>';
-
-      const sentHtml = sent.length
-        ? `<ul class="update-list">` +
-          sent
-            .map(
-              (m) =>
-                `<li><strong>To <a href="/u/${encodeURIComponent(m.recipient_name)}">${escapeHtml(m.recipient_name)}</a></strong> <span class="hint">(${updateDate(m.created_at)})</span><br>${escapeHtml(m.body)} <form method="post" action="/mail" class="inline"><input type="hidden" name="action" value="delete-dm"><input type="hidden" name="id" value="${m.id}"><button type="submit" class="link">Delete</button></form></li>`
-            )
-            .join("") +
-          `</ul>`
-        : '<p class="hint">No sent messages yet.</p>';
+        : '<p class="hint">No conversations yet. Type a username above to start chatting!</p>';
 
       const html =
-        el("p", 'class="hint"', '<a href="/">Back to chat</a> · <a href="/members">Members</a> · <a href="/neighborhood">Neighborhood</a>') +
-        el("h2", "", "Direct Messages") +
-        el("p", 'class="lede"', "Send a private note by typing a member's exact username.") +
+        el("p", 'class="hint"', '<a href="/">Back to main chat</a> · <a href="/members">Members</a> · <a href="/neighborhood">Neighborhood</a>') +
+        el("h2", "", "Direct Message Chats") +
+        el("p", 'class="lede"', "Type a member's username to open a live 1-on-1 chat.") +
         feedback +
-        `<h3 class="role-directory">Send a DM</h3>
-<form method="post" action="/mail" class="update-form">
-  <input type="hidden" name="action" value="send-dm">
-  <label>Recipient Username <input name="to" type="text" maxlength="30" placeholder="Type exact username..." required></label>
-  <label>Message <textarea name="body" rows="3" maxlength="500" placeholder="Write your private message..." required></textarea></label>
-  <button type="submit">Send Direct Message</button>
-</form>` +
-        `<h3 class="role-directory">Inbox (${inbox.length})</h3>` +
-        inboxHtml +
-        `<h3 class="role-directory">Sent (${sent.length})</h3>` +
-        sentHtml;
+        `<form method="post" action="/mail" style="display:flex; gap:6px; margin:12px 0;">
+          <input type="hidden" name="action" value="open-chat">
+          <input name="to" type="text" maxlength="30" placeholder="Enter exact username to chat..." required style="flex:1; padding:8px;">
+          <button type="submit" style="padding:8px 14px;">Open Chat</button>
+        </form>` +
+        `<h3 class="role-directory">Your Conversations</h3>` +
+        convoListHtml;
 
-      return page("Mail · onkindle", html);
+      return page("Direct Messages · onkindle", html);
     }
-     
-    
-     
 
 if (path === "/moderation") {
 if (!user) return redirect("/");
