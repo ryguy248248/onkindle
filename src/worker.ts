@@ -319,7 +319,8 @@ export default {
               el("span", "", el("a", 'href="/profile"', renderAvatar(profileRow?.avatar ?? null) + " Edit profile picture")) +
               el("form", 'method="post" action="/auth/logout" class="inline"', el("button", 'type="submit" class="link"', "Log out"))
             ) +
-            el("p", 'class="chat-identity"', "Chatting as " + el("strong", "", escapeHtml(user.username)) + " " + roleBadges + " " + modLink) +
+            el("p", 'class="chat-identity"', "Chatting as " + el("strong", "", `<a href="/u/${encodeURIComponent(user.username)}">${escapeHtml(user.username)}</a>`) + " " + roleBadges + " " + modLink) +
+
           el("p", 'class="chat-links"', el("a", 'href="/members"', "Members") + " · " + el("a", 'href="/neighborhood"', "Neighborhood") + " · " + el("a", 'href="/cookies"', "Cookies") + " · " + el("a", 'href="/updates"', "Site updates"))
 
 
@@ -341,7 +342,25 @@ export default {
             el("p", 'class="composer-hint"', "Messages are limited to 500 characters.")
           )
         );
-const head = el("noscript", "", voidEl("meta", 'http-equiv="refresh" content="30"')) + el("script", 'src="/chat.js" defer', "");
+      voidEl("meta", 'http-equiv="refresh" content="30"') + el("script", 'src="/chat.js" defer', "") +
+      `<script>
+      (function() {
+        function linkNames() {
+          var items = document.querySelectorAll('#messages li strong');
+          for (var i = 0; i < items.length; i++) {
+            var el = items[i];
+            if (el.dataset.linked) continue;
+            var name = (el.textContent || '').replace(/:$/, '').trim();
+            if (!name) continue;
+            el.dataset.linked = '1';
+            el.innerHTML = '<a href="/u/' + encodeURIComponent(name) + '">' + el.innerHTML + '</a>';
+          }
+        }
+        linkNames();
+        setInterval(linkNames, 1500);
+      })();
+      </script>`;
+
 return page("Chat · onkindle", html, head, "chat-wrap");
 }
 if (path === "/api/online") {
