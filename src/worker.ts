@@ -664,7 +664,124 @@ return page("Site updates · onkindle", html);
       return page("Neighborhood · onkindle", html);
     }
 
-/cookies     
+    if (path === "/cookies") {
+      if (req.method !== "GET" && req.method !== "POST") {
+        return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, POST" } });
+      }
+      if (!user) {
+        return redirect("/?n=forbidden");
+      }
+
+      const now = Date.now();
+      let row = await env.DB.prepare(
+        "SELECT user_id, username, cookies, per_click, per_sec, last_tick FROM cookie_scores WHERE user_id = ?"
+      )
+        .bind(user.id)
+        .first<{ user_id: string; username: string; cookies: number; per_click: number; per_sec: number; last_tick: number }>();
+
+      if (!row) {
+        row = { user_id: user.id, username: user.username, cookies: 0, per_click: 1, per_sec: 0, last_tick: now };
+        await env.DB.prepare(
+          "INSERT INTO cookie_scores (user_id, username, cookies, per_click, per_sec, last_tick) VALUES (?, ?, 0, 1, 0, ?)"
+        )
+          .bind(user.id, user.username, now)
+          .run();
+      }
+
+      const elapsedSec = Math.min(86400, Math.max(0, Math.floor((now - row.last_tick) / 1000)));
+      const passiveEarned = elapsedSec * row.per_sec;
+      let cookies = row.cookies + passiveEarned;
+      let perClick = row.per_click;
+      let perSec = row.per_sec;
+
+      if (req.method === "POST") {
+        if (!isSameOrigin(req)) return new Response("Forbidden", { status: 403 });
+        if (!req.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded")) {
+          return new Response("Unsupported form type", { status: 415 });
+        }
+
+        const form = await req.formData();
+        const action = String(form.get("action") || "");
+
+        const clickCost = perClick * 15;
+        const autoCost = (perSec + 1) * 25;
+
+        if (action === "click") {
+          cookies += perClick;
+        } else if (action === "buy-click") {
+          if (cookies < clickCost) return redirect("/cookies?n=broke");
+          cookies -= clickCost;
+          perClick += 1;
+        } else if (action === "buy-auto") {
+          if (cookies < autoCost) return redirect("/cookies?n=broke");
+          cookies -= autoCost;
+          perSec += 1;
+        } else {
+          return redirect("/cookies?n=invalid");
+        }
+
+        await env.DB.prepare(
+          "UPDATE cookie_scores SET username = ?, cookies = ?, per_click = ?, per_sec = ?, last_tick = ? WHERE user_id = ?"
+        )
+          .bind(user.username, cookies, perClick, perSec, now, user.id)
+          .run();
+
+        return redirect("/cookies");
+      }
+
+      if (passiveEarned > 0) {
+        await env.DB.prepare(
+          "UPDATE cookie_scores SET username = ?, cookies = ?, last_tick = ? WHERE user_id = ?"
+        )
+          .bind(user.username, cookies, now, user.id)
+          .run();
+      }
+
+      const status = url.searchParams.get("n");
+      const feedback = status === "broke" ? notice("Not enough cookies for that upgrade yet.", "error") : "";
+
+      const clickCost = perClick * 15;
+      const autoCost = (perSec + 1) * 25;
+
+      const { results: leaders } = await env.DB.prepare(
+        "SELECT username, cookies, per_click, per_sec FROM cookie_scores ORDER BY cookies DESC, username ASC LIMIT 15"
+      ).all<{ username: string; cookies: number; per_click: number; per_sec: number }>();
+
+      const leaderRows = leaders.length
+        ? leaders
+            .map(
+              (l, idx) =>
+                `<li><strong>#${idx + 1} ${escapeHtml(l.username)}</strong> — ${l.cookies.toLocaleString()} cookies <span class="hint">(${l.per_click}/click · ${l.per_sec}/sec)</span></li>`
+            )
+            .join("")
+        : '<p class="hint">No bakers on the board yet.</p>';
+
+      const html =
+        el("p", 'class="hint"', el("a", 'href="/"', "Back to chat") + " · " + el("a", 'href="/neighborhood"', "Neighborhood")) +
+        el("h2", "", "Cookie Clicker") +
+        el("p", 'class="lede"', `You have <strong>${cookies.toLocaleString()}</strong> cookies (${perClick}/click · ${perSec}/sec).`) +
+        feedback +
+        `<form method="post" action="/cookies" style="margin:16px 0;">
+          <input type="hidden" name="action" value="click">
+          <button type="submit" style="width:100%; padding:18px; font-size:20px; font-weight:bold; border:3px solid #000;">Bake +${perClick} Cookie${perClick === 1 ? "" : "s"}</button>
+        </form>` +
+        `<h3 class="role-directory">Upgrades</h3>` +
+        `<div style="display:flex; flex-direction:column; gap:8px; margin-bottom:20px;">
+          <form method="post" action="/cookies">
+            <input type="hidden" name="action" value="buy-click">
+            <button type="submit" class="secondary" style="width:100%; padding:10px;">Upgrade Oven (+1/click) — Cost: ${clickCost.toLocaleString()} cookies</button>
+          </form>
+          <form method="post" action="/cookies">
+            <input type="hidden" name="action" value="buy-auto">
+            <button type="submit" class="secondary" style="width:100%; padding:10px;">Hire Grandma (+1/sec passive) — Cost: ${autoCost.toLocaleString()} cookies</button>
+          </form>
+        </div>` +
+        `<h3 class="role-directory">Top Bakers Leaderboard</h3>` +
+        `<ul class="update-list">${leaderRows}</ul>`;
+
+      return page("Cookie Clicker · onkindle", html);
+    }
+     
     
      
 
