@@ -305,7 +305,14 @@ export default {
       const [recent, profileRow] = await Promise.all([
         recentMessages(env),
         env.DB.prepare("SELECT avatar FROM profiles WHERE user_id = ?").bind(user.id).first<{ avatar: string }>(),
-      ]);
+      ]);    const unreadRow = await env.DB.prepare(
+      "SELECT COUNT(*) AS cnt FROM direct_messages WHERE recipient_id = ? AND is_read = 0"
+    )
+      .bind(user.id)
+      .first<{ cnt: number }>();
+    const unreadCount = unreadRow?.cnt || 0;
+    const mailLabel = unreadCount > 0 ? `Mail (${unreadCount})` : "Mail";
+
       const latestId = recent.length ? recent[recent.length - 1].id : 0;
       const roles = namedRoles(user.roles);
       const roleBadges = roles.map((role) => el("span", 'class="role-badge"', role)).join(" ");
@@ -319,8 +326,8 @@ export default {
               el("span", "", el("a", 'href="/profile"', renderAvatar(profileRow?.avatar ?? null) + " Edit profile picture")) +
               el("form", 'method="post" action="/auth/logout" class="inline"', el("button", 'type="submit" class="link"', "Log out"))
             ) +
-            el("p", 'class="chat-identity"', "Chatting as " + el("strong", "", `<a href="/u/${encodeURIComponent(user.username)}">${escapeHtml(user.username)}</a>`) + " " + roleBadges + " " + modLink) +
-el("p", 'class="chat-links"', el("a", 'href="/mail"', "Mail") + " · " + el("a", 'href="/members"', "Members") + " · " + el("a", 'href="/neighborhood"', "Neighborhood") + " · " + el("a", 'href="/cookies"', "Cookies") + " · " + el("a", 'href="/updates"', "Site updates"))
+            el("p", 'class="chat-links"', el("a", 'href="/mail"', mailLabel) + " · " + el("a", 'href="/members"', "Members") + " · " + el("a", 'href="/neighborhood"', "Neighborhood") + " · " + el("a", 'href="/cookies"', "Cookies") + " · " + el("a", 'href="/updates"', "Site updates"))
+
 
           
 
