@@ -347,7 +347,7 @@ export default {
       `<script>
       (function() {
         function linkNames() {
-         var items = document.querySelectorAll('#messages li strong, #messages li b, #messages .author, #messages .msg-author, #messages .username, #messages [data-author]');
+        var items = document.querySelectorAll('#messages .who');
 
           for (var i = 0; i < items.length; i++) {
             var el = items[i];
