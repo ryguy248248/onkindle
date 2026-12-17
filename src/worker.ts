@@ -387,18 +387,24 @@ export default {
                 btn.textContent = 'Reply';
                 btn.setAttribute('data-reply-to', authorName);
                 btn.setAttribute('data-reply-snip', snippet);
-                btn.onclick = function() {
+                                btn.onclick = function() {
                   var target = this.getAttribute('data-reply-to');
                   var snip = this.getAttribute('data-reply-snip');
                   var input = document.getElementById('body');
                   if (input) {
                     input.value = '@' + target + ' ("' + snip + '") → ';
+                    if (input.scrollIntoView) {
+                      input.scrollIntoView(false);
+                    } else {
+                      window.scrollTo(0, document.body.scrollHeight);
+                    }
                     input.focus();
                     if (input.setSelectionRange) {
                       input.setSelectionRange(input.value.length, input.value.length);
                     }
                   }
                 };
+
                 li.appendChild(btn);
               }
             }
