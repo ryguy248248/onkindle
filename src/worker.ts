@@ -664,7 +664,7 @@ return page("Site updates · onkindle", html);
       return page("Neighborhood · onkindle", html);
     }
 
-    if (path === "/cookies") {
+        if (path === "/cookies") {
       if (req.method !== "GET" && req.method !== "POST") {
         return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, POST" } });
       }
@@ -700,6 +700,7 @@ return page("Site updates · onkindle", html);
           return new Response("Unsupported form type", { status: 415 });
         }
 
+        const isAjax = req.headers.get("x-requested-with") === "XMLHttpRequest";
         const form = await req.formData();
         const action = String(form.get("action") || "");
 
@@ -709,15 +710,25 @@ return page("Site updates · onkindle", html);
         if (action === "click") {
           cookies += perClick;
         } else if (action === "buy-click") {
-          if (cookies < clickCost) return redirect("/cookies?n=broke");
+          if (cookies < clickCost) {
+            return isAjax
+              ? Response.json({ ok: false, error: "Not enough cookies for that upgrade yet." })
+              : redirect("/cookies?n=broke");
+          }
           cookies -= clickCost;
           perClick += 1;
         } else if (action === "buy-auto") {
-          if (cookies < autoCost) return redirect("/cookies?n=broke");
+          if (cookies < autoCost) {
+            return isAjax
+              ? Response.json({ ok: false, error: "Not enough cookies for that upgrade yet." })
+              : redirect("/cookies?n=broke");
+          }
           cookies -= autoCost;
           perSec += 1;
         } else {
-          return redirect("/cookies?n=invalid");
+          return isAjax
+            ? Response.json({ ok: false, error: "Invalid action." })
+            : redirect("/cookies?n=invalid");
         }
 
         await env.DB.prepare(
@@ -725,6 +736,17 @@ return page("Site updates · onkindle", html);
         )
           .bind(user.username, cookies, perClick, perSec, now, user.id)
           .run();
+
+        if (isAjax) {
+          return Response.json({
+            ok: true,
+            cookies,
+            perClick,
+            perSec,
+            clickCost: perClick * 15,
+            autoCost: (perSec + 1) * 25,
+          });
+        }
 
         return redirect("/cookies");
       }
@@ -759,27 +781,84 @@ return page("Site updates · onkindle", html);
       const html =
         el("p", 'class="hint"', el("a", 'href="/"', "Back to chat") + " · " + el("a", 'href="/neighborhood"', "Neighborhood")) +
         el("h2", "", "Cookie Clicker") +
-        el("p", 'class="lede"', `You have <strong>${cookies.toLocaleString()}</strong> cookies (${perClick}/click · ${perSec}/sec).`) +
-        feedback +
-        `<form method="post" action="/cookies" style="margin:16px 0;">
+        `<p class="lede">You have <strong id="ck-count">${cookies.toLocaleString()}</strong> cookies (<span id="ck-rate">${perClick}/click · ${perSec}/sec</span>).</p>` +
+        `<div id="ck-msg">${feedback}</div>` +
+        `<form method="post" action="/cookies" class="ck-form" style="margin:16px 0;">
           <input type="hidden" name="action" value="click">
-          <button type="submit" style="width:100%; padding:18px; font-size:20px; font-weight:bold; border:3px solid #000;">Bake +${perClick} Cookie${perClick === 1 ? "" : "s"}</button>
+          <button id="ck-bake-btn" type="submit" style="width:100%; padding:18px; font-size:20px; font-weight:bold; border:3px solid #000;">Bake +${perClick} Cookie${perClick === 1 ? "" : "s"}</button>
         </form>` +
         `<h3 class="role-directory">Upgrades</h3>` +
         `<div style="display:flex; flex-direction:column; gap:8px; margin-bottom:20px;">
-          <form method="post" action="/cookies">
+          <form method="post" action="/cookies" class="ck-form">
             <input type="hidden" name="action" value="buy-click">
-            <button type="submit" class="secondary" style="width:100%; padding:10px;">Upgrade Oven (+1/click) — Cost: ${clickCost.toLocaleString()} cookies</button>
+            <button id="ck-up-click" type="submit" class="secondary" style="width:100%; padding:10px;">Upgrade Oven (+1/click) — Cost: ${clickCost.toLocaleString()} cookies</button>
           </form>
-          <form method="post" action="/cookies">
+          <form method="post" action="/cookies" class="ck-form">
             <input type="hidden" name="action" value="buy-auto">
-            <button type="submit" class="secondary" style="width:100%; padding:10px;">Hire Grandma (+1/sec passive) — Cost: ${autoCost.toLocaleString()} cookies</button>
+            <button id="ck-up-auto" type="submit" class="secondary" style="width:100%; padding:10px;">Hire Grandma (+1/sec passive) — Cost: ${autoCost.toLocaleString()} cookies</button>
           </form>
         </div>` +
         `<h3 class="role-directory">Top Bakers Leaderboard</h3>` +
-        `<ul class="update-list">${leaderRows}</ul>`;
+        `<ul class="update-list">${leaderRows}</ul>` +
+        `<script>
+        (function() {
+          var forms = document.querySelectorAll('.ck-form');
+          var countEl = document.getElementById('ck-count');
+          var rateEl = document.getElementById('ck-rate');
+          var bakeBtn = document.getElementById('ck-bake-btn');
+          var upClickBtn = document.getElementById('ck-up-click');
+          var upAutoBtn = document.getElementById('ck-up-auto');
+          var msgEl = document.getElementById('ck-msg');
+          var currentCookies = ${cookies};
+          var perSec = ${perSec};
+
+          function fmt(n) {
+            return Number(n).toLocaleString();
+          }
+
+          if (perSec > 0) {
+            setInterval(function() {
+              currentCookies += perSec;
+              if (countEl) countEl.textContent = fmt(currentCookies);
+            }, 1000);
+          }
+
+          for (var i = 0; i < forms.length; i++) {
+            forms[i].addEventListener('submit', function(e) {
+              e.preventDefault();
+              var input = this.querySelector('input[name="action"]');
+              if (!input) return;
+              var xhr = new XMLHttpRequest();
+              xhr.open('POST', '/cookies', true);
+              xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+              xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+              xhr.onreadystatechange = function() {
+                if (xhr.readyState !== 4 || xhr.status !== 200) return;
+                try {
+                  var data = JSON.parse(xhr.responseText);
+                  if (!data.ok) {
+                    if (msgEl) msgEl.innerHTML = '<p class="notice error">' + (data.error || 'Error') + '</p>';
+                    return;
+                  }
+                  if (msgEl) msgEl.innerHTML = '';
+                  currentCookies = data.cookies;
+                  perSec = data.perSec;
+                  if (countEl) countEl.textContent = fmt(data.cookies);
+                  if (rateEl) rateEl.textContent = data.perClick + '/click · ' + data.perSec + '/sec';
+                  if (bakeBtn) bakeBtn.textContent = 'Bake +' + data.perClick + ' Cookie' + (data.perClick === 1 ? '' : 's');
+                  if (upClickBtn) upClickBtn.textContent = 'Upgrade Oven (+1/click) — Cost: ' + fmt(data.clickCost) + ' cookies';
+                  if (upAutoBtn) upAutoBtn.textContent = 'Hire Grandma (+1/sec passive) — Cost: ' + fmt(data.autoCost) + ' cookies';
+                } catch (err) {}
+              };
+              xhr.send('action=' + encodeURIComponent(input.value));
+            });
+          }
+        })();
+        </script>`;
 
       return page("Cookie Clicker · onkindle", html);
+    }
+
     }
      
     
