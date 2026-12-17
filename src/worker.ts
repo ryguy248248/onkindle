@@ -351,10 +351,22 @@ export default {
         );
             const head = el("noscript", "", voidEl("meta", 'http-equiv="refresh" content="30"')) + el("script", 'src="/chat.js" defer', "") +
 
-          `<script>
+               `<script>
       (function() {
+        var userScrolledUp = false;
+        var msgBox = document.getElementById('messages');
+        if (msgBox) {
+          msgBox.addEventListener('scroll', function() {
+            var distFromBottom = msgBox.scrollHeight - msgBox.scrollTop - msgBox.clientHeight;
+            userScrolledUp = distFromBottom > 60;
+          });
+        }
+
         function enhanceMessages() {
+          var box = document.getElementById('messages');
+          var savedTop = box ? box.scrollTop : 0;
           var rows = document.querySelectorAll('#messages li');
+
           for (var i = 0; i < rows.length; i++) {
             var li = rows[i];
             if (li.className.indexOf('empty') !== -1) continue;
@@ -387,31 +399,32 @@ export default {
                 btn.textContent = 'Reply';
                 btn.setAttribute('data-reply-to', authorName);
                 btn.setAttribute('data-reply-snip', snippet);
-                                btn.onclick = function() {
+                btn.onclick = function() {
+                  userScrolledUp = false;
                   var target = this.getAttribute('data-reply-to');
                   var snip = this.getAttribute('data-reply-snip');
                   var input = document.getElementById('body');
+                  if (box) box.scrollTop = box.scrollHeight;
                   if (input) {
                     input.value = '@' + target + ' ("' + snip + '") → ';
-                    if (input.scrollIntoView) {
-                      input.scrollIntoView(false);
-                    } else {
-                      window.scrollTo(0, document.body.scrollHeight);
-                    }
+                    if (input.scrollIntoView) input.scrollIntoView(false);
                     input.focus();
                     if (input.setSelectionRange) {
                       input.setSelectionRange(input.value.length, input.value.length);
                     }
                   }
                 };
-
                 li.appendChild(btn);
               }
             }
           }
+
+          if (box && userScrolledUp) {
+            box.scrollTop = savedTop;
+          }
         }
         enhanceMessages();
-        setInterval(enhanceMessages, 1500);
+        setInterval(enhanceMessages, 800);
       })();
       </script>`;
 
