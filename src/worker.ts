@@ -351,22 +351,64 @@ export default {
         );
             const head = el("noscript", "", voidEl("meta", 'http-equiv="refresh" content="30"')) + el("script", 'src="/chat.js" defer', "") +
 
-      `<script>
+          `<script>
       (function() {
-        function linkNames() {
-        var items = document.querySelectorAll('#messages .who');
+        function enhanceMessages() {
+          var rows = document.querySelectorAll('#messages li');
+          for (var i = 0; i < rows.length; i++) {
+            var li = rows[i];
+            if (li.className.indexOf('empty') !== -1) continue;
 
-          for (var i = 0; i < items.length; i++) {
-            var el = items[i];
-            if (el.dataset.linked) continue;
-            var name = (el.textContent || '').replace(/:$/, '').trim();
-            if (!name) continue;
-            el.dataset.linked = '1';
-            el.innerHTML = '<a href="/u/' + encodeURIComponent(name) + '">' + el.innerHTML + '</a>';
+            var whoEl = li.querySelector('.who');
+            if (whoEl && !whoEl.dataset.linked) {
+              var name = (whoEl.textContent || '').replace(/:$/, '').trim();
+              if (name) {
+                whoEl.dataset.linked = '1';
+                whoEl.innerHTML = '<a href="/u/' + encodeURIComponent(name) + '">' + whoEl.innerHTML + '</a>';
+              }
+            }
+
+            if (!li.dataset.replyReady) {
+              li.dataset.replyReady = '1';
+              var authorName = whoEl ? (whoEl.textContent || '').replace(/:$/, '').trim() : '';
+              var bodyEl = li.querySelector('.body, p, div:last-child') || li;
+              var rawText = (bodyEl.textContent || '').trim();
+              if (authorName && rawText.indexOf(authorName) === 0) {
+                rawText = rawText.slice(authorName.length).replace(/^[:\s]+/, '');
+              }
+              var snippet = rawText.slice(0, 45) + (rawText.length > 45 ? '...' : '');
+
+              if (authorName) {
+                var btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'link';
+                btn.style.marginLeft = '8px';
+                btn.style.fontSize = '0.85em';
+                btn.textContent = 'Reply';
+                btn.setAttribute('data-reply-to', authorName);
+                btn.setAttribute('data-reply-snip', snippet);
+                btn.onclick = function() {
+                  var target = this.getAttribute('data-reply-to');
+                  var snip = this.getAttribute('data-reply-snip');
+                  var input = document.getElementById('body');
+                  if (input) {
+                    input.value = '@' + target + ' ("' + snip + '") → ';
+                    input.focus();
+                    if (input.setSelectionRange) {
+                      input.setSelectionRange(input.value.length, input.value.length);
+                    }
+                  }
+                };
+                li.appendChild(btn);
+              }
+            }
           }
         }
-        linkNames();
-        setInterval(linkNames, 1500);
+        enhanceMessages();
+        setInterval(enhanceMessages, 1500);
+      })();
+      </script>`;
+
       })();
       </script>`;
 
