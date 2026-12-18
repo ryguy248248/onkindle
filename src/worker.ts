@@ -318,6 +318,10 @@ export default {
       const roleBadges = roles.map((role) => el("span", 'class="role-badge"', role)).join(" ");
       const modLink = canModerate(user.roles) ? el("a", 'class="mod-link" href="/moderation"', "Mod panel") : "";
       const listHtml = recent.length ? recent.map(renderMessage).join("\n") : el("li", 'class="empty" id="empty"', "No messages yet. Say hello!");
+      const bannerRow = await env.DB.prepare("SELECT value, updated_by FROM site_settings WHERE key = 'announcement'").first<{ value: string; updated_by: string | null }>();
+      const bannerHtml = bannerRow?.value
+        ? `<div style="border:2px solid #000;padding:8px 10px;margin:8px 0;font-size:0.95em;"><strong>Pinned:</strong> ${escapeHtml(bannerRow.value)}${bannerRow.updated_by ? ` <span class="hint">— ${escapeHtml(bannerRow.updated_by)}</span>` : ""}</div>`
+        : "";
 
       const html =
         el("main", 'class="chat-page"',
@@ -332,7 +336,8 @@ export default {
           
 
           ) +
-          noticeFor(url) +
+          noticeFor(url) +     bannerHtml +
+
           el("div", 'class="chat-livebar"',
             el("p", 'class="status" id="status"', "Oldest messages at the top. New messages appear at the bottom. " + el("a", 'href="/"', "Refresh")) +
             el("p", 'class="status online-counter"', "Online now: " + el("span", 'id="online-count"', "…"))
@@ -1462,6 +1467,19 @@ const action = String(form.get("action") || "");        if (action === "resolve-
           }
           return redirect("/moderation?n=saved");
         }
+        if (action === "pin-banner") {
+          const bannerText = String(form.get("banner") || "").trim().slice(0, 220);
+          if (bannerText) {
+            await env.DB.prepare(
+              "INSERT INTO site_settings (key, value, updated_by, updated_at) VALUES ('announcement', ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at"
+            )
+              .bind(bannerText, user.username, Date.now())
+              .run();
+          } else {
+            await env.DB.prepare("DELETE FROM site_settings WHERE key = 'announcement'").run();
+          }
+          return redirect("/moderation?n=saved");
+        }
 
 if (action === "roles") {
 if (!isOwner(user.roles)) return new Response("Only the owner can manage roles.", { status: 403 });
@@ -1656,6 +1674,12 @@ el("p", 'class="lede"', isOwner(user.roles)
       el("h3", 'class="role-directory"', `Open Reports (${openReports.length})`) +
       reportsHtml +
       
+        el("h3", 'class="role-directory"', "Pinned Chat Announcement") +
+        `<form method="post" action="/moderation" class="role-form ban-form">
+          <input type="hidden" name="action" value="pin-banner">
+          <label>Banner message (leave blank and save to clear) <input type="text" name="banner" maxlength="220" placeholder="e.g. Welcome to onkindle! Check out /updates for new features."></label>
+          <button type="submit">Update Banner</button>
+        </form>` +
       
 
 ipBanSection +
