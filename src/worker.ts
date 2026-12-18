@@ -327,9 +327,7 @@ export default {
 
               el("form", 'method="post" action="/auth/logout" class="inline"', el("button", 'type="submit" class="link"', "Log out"))
             ) +
-          el("p", 'class="chat-links"', el("a", 'href="/mail"', mailLabel) + " · " + el("a", 'href="/members"', "Members") + " · " + el("a", 'href="/neighborhood"', "Neighborhood") + " · " + el("a", 'href="/cookies"', "Cookies") + " · " + el("a", 'href="/updates"', "Site updates") + (modLink ? " · " + modLink : ""))
-
-
+         el("p", 'class="chat-links"', el("a", 'href="/mail"', mailLabel) + " · " + el("a", 'href="/members"', "Members") + " · " + el("a", 'href="/neighborhood"', "Neighborhood") + " · " + el("a", 'href="/cookies"', "Cookies") + " · " + el("a", 'href="/updates"', "Site updates") + " · " + el("a", 'href="/report"', "Report") + (modLink ? " · " + modLink : ""))
 
           
 
@@ -1397,6 +1395,59 @@ return page("Site updates · onkindle", html);
 
       return page("Direct Messages · onkindle", html);
     }
+    if (path === "/report") {
+      if (req.method !== "GET" && req.method !== "POST") {
+        return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, POST" } });
+      }
+      if (!user) {
+        return redirect("/?n=forbidden");
+      }
+
+      if (req.method === "POST") {
+        if (!isSameOrigin(req)) return new Response("Forbidden", { status: 403 });
+        if (!req.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded")) {
+          return new Response("Unsupported form type", { status: 415 });
+        }
+
+        const form = await req.formData();
+        const targetName = String(form.get("target") || "").trim();
+        const reason = String(form.get("reason") || "").trim();
+
+        if (!targetName || !reason || reason.length > 500) {
+          return redirect("/report?n=invalid");
+        }
+
+        await env.DB.prepare(
+          "INSERT INTO user_reports (reporter_id, reporter_name, reported_name, reason, status, created_at) VALUES (?, ?, ?, ?, 'open', ?)"
+        )
+          .bind(user.id, user.username, targetName, reason, Date.now())
+          .run();
+
+        return redirect("/report?n=sent");
+      }
+
+      const prefillUser = (url.searchParams.get("user") || "").trim();
+      const nParam = url.searchParams.get("n");
+      const feedback =
+        nParam === "sent"
+          ? notice("Report submitted! A Mod, Dev, or Owner will review it shortly.")
+          : nParam === "invalid"
+          ? notice("Enter a username/subject and a reason under 500 characters.", "error")
+          : "";
+
+      const html =
+        el("p", 'class="hint"', '<a href="/">Back to chat</a> · <a href="/members">Members</a>') +
+        el("h2", "", "Submit a Report") +
+        el("p", 'class="lede"', "Send a private report directly to Mods, Devs, and Owners.") +
+        feedback +
+        `<form method="post" action="/report" class="update-form">
+          <label>Username or Message Info <input name="target" type="text" maxlength="60" value="${escapeHtml(prefillUser)}" placeholder="Who or what are you reporting?" required></label>
+          <label>What happened? <textarea name="reason" rows="4" maxlength="500" placeholder="Describe the issue clearly..." required></textarea></label>
+          <button type="submit">Send Report to Staff</button>
+        </form>`;
+
+      return page("Report · onkindle", html);
+    }
 
 if (path === "/moderation") {
 if (!user) return redirect("/");
@@ -1404,7 +1455,14 @@ if (!canModerate(user.roles)) return new Response("Only chat staff can open this
 if (req.method === "POST") {
 if (!isSameOrigin(req)) return new Response("Forbidden", { status: 403 });
 const form = await req.formData();
-const action = String(form.get("action") || "");
+const action = String(form.get("action") || "");        if (action === "resolve-report") {
+          const repId = Number(form.get("id") || 0);
+          if (repId > 0) {
+            await env.DB.prepare("UPDATE user_reports SET status = 'resolved' WHERE id = ?").bind(repId).run();
+          }
+          return redirect("/moderation?n=saved");
+        }
+
 if (action === "roles") {
 if (!isOwner(user.roles)) return new Response("Only the owner can manage roles.", { status: 403 });
 const targetId = String(form.get("account") || "");
@@ -1473,6 +1531,20 @@ return redirect("/moderation?n=unbanned");
 }
 return redirect("/moderation?n=invalid");
 }
+      const { results: openReports } = await env.DB.prepare(
+        "SELECT id, reporter_name, reported_name, reason, created_at FROM user_reports WHERE status = 'open' ORDER BY id DESC LIMIT 50"
+      ).all<{ id: number; reporter_name: string; reported_name: string; reason: string; created_at: number }>();
+
+      const reportsHtml = openReports.length
+        ? `<ul class="update-list">` +
+          openReports
+            .map(
+              (r) =>
+                `<li><strong>${escapeHtml(r.reported_name)}</strong> <span class="hint">(reported by <a href="/u/${encodeURIComponent(r.reporter_name)}">${escapeHtml(r.reporter_name)}</a> · ${updateDate(r.created_at)})</span><br>${escapeHtml(r.reason)} <form method="post" action="/moderation" class="inline"><input type="hidden" name="action" value="resolve-report"><input type="hidden" name="id" value="${r.id}"><button type="submit" class="link">Resolve</button></form></li>`
+            )
+            .join("") +
+          `</ul>`
+        : '<p class="hint">No open reports right now.</p>';
 
 const accounts = isOwner(user.roles)
   ? await env.DB.prepare("SELECT u.id, u.username, u.roles, i.ip AS last_ip FROM users u LEFT JOIN user_ips i ON i.user_id = u.id ORDER BY u.username ASC").all<{ id: string; username: string; roles: string; last_ip: string | null }>()
@@ -1580,7 +1652,12 @@ el("p", 'class="lede"', isOwner(user.roles)
   : user.roles.includes("dev")
     ? "Temp-ban lower-ranking accounts for up to 2 days."
     : "Temp-ban member accounts for up to 1 day.") +
-feedback +
+        feedback +
+      el("h3", 'class="role-directory"', `Open Reports (${openReports.length})`) +
+      reportsHtml +
+      
+      
+
 ipBanSection +
 el("h3", 'class="role-directory"', "Chat accounts") +
 listSection;
