@@ -43,6 +43,64 @@
     }
   }
 
+  function enhanceMessages() {
+    var rows = list.getElementsByTagName("li");
+    for (var i = 0; i < rows.length; i++) {
+      var li = rows[i];
+      if (li.className && li.className.indexOf("empty") !== -1) continue;
+
+      var whoEl = li.querySelector ? li.querySelector(".who") : null;
+      if (whoEl && !whoEl.getElementsByTagName("a").length) {
+        var name = (whoEl.textContent || "").replace(/:$/, "").replace(/^\s+|\s+$/g, "");
+        if (name) {
+          whoEl.innerHTML = '<a href="/u/' + encodeURIComponent(name) + '">' + whoEl.innerHTML + '</a>';
+        }
+      }
+
+      if (li.className.indexOf("has-reply") === -1) {
+        li.className = (li.className ? li.className + " " : "") + "has-reply";
+        var authorName = whoEl ? (whoEl.textContent || "").replace(/:$/, "").replace(/^\s+|\s+$/g, "") : "";
+        var bodyEl = (li.querySelector && li.querySelector(".body, p, div:last-child")) || li;
+        var rawText = (bodyEl.textContent || "").replace(/^\s+|\s+$/g, "");
+        if (authorName && rawText.indexOf(authorName) === 0) {
+          rawText = rawText.slice(authorName.length).replace(/^[:\s]+/, "");
+        }
+        var snippet = rawText.slice(0, 45) + (rawText.length > 45 ? "..." : "");
+
+        if (authorName) {
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "link reply-btn";
+          btn.style.marginLeft = "8px";
+          btn.style.fontSize = "0.85em";
+          btn.textContent = "Reply";
+          btn.setAttribute("data-reply-to", authorName);
+          btn.setAttribute("data-reply-snip", snippet);
+          li.appendChild(btn);
+        }
+      }
+    }
+  }
+
+  list.onclick = function (e) {
+    e = e || window.event;
+    var targetEl = e.target || e.srcElement;
+    while (targetEl && targetEl !== list) {
+      if (targetEl.className && targetEl.className.indexOf("reply-btn") !== -1) {
+        var toUser = targetEl.getAttribute("data-reply-to") || "";
+        var snip = targetEl.getAttribute("data-reply-snip") || "";
+        input.value = "@" + toUser + ' ("' + snip + '") -> ';
+        scrollToBottom();
+        input.focus();
+        if (input.setSelectionRange) {
+          input.setSelectionRange(input.value.length, input.value.length);
+        }
+        return false;
+      }
+      targetEl = targetEl.parentNode;
+    }
+  };
+
   function request(method, url, body, done) {
     var xhr = new XMLHttpRequest();
     xhr.open(method, url, true);
@@ -63,12 +121,13 @@
     request("GET", "/api/messages?after=" + latest + "&t=" + new Date().getTime(), null, function (code, data) {
       polling = false;
       if (code === 401) { setStatus(ERRORS.unauthorized); return; }
-      if (code !== 200 || !data) { setStatus("Connection lost. Retrying…"); return; }
+      if (code !== 200 || !data) { setStatus("Connection lost. Retrying..."); return; }
       if (data.html) {
         var followLatest = isAtBottom();
         var empty = document.getElementById("empty");
         if (empty) empty.parentNode.removeChild(empty);
         list.innerHTML = list.innerHTML + data.html;
+        enhanceMessages();
         latest = data.latest;
         if (followLatest) scrollToBottom();
       }
@@ -103,9 +162,11 @@
     return false;
   };
 
+  enhanceMessages();
   setStatus("Live · new messages at the bottom");
   scrollToBottom();
   updateOnlineCount();
   setInterval(poll, POLL_MS);
   setInterval(updateOnlineCount, 30000);
 })();
+
