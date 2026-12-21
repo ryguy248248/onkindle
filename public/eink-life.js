@@ -1,3 +1,5 @@
+const SAVE_KEY = "eink_life_save_v1";
+
 const firstNames = ["Arthur", "Clara", "Julian", "Mabel", "Eleanor", "Silas", "Nora", "Jasper"];
 const lastNames = ["Pendelton", "Vance", "Mercer", "Thorne", "Sterling", "Blackwood", "Hayes"];
 
@@ -44,6 +46,39 @@ function clamp(val) {
   return Math.max(0, Math.min(100, val));
 }
 
+function saveGame() {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+  } catch (e) {}
+}
+
+function loadGame() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed.age !== "number" || !Array.isArray(parsed.logs)) return false;
+
+    state = parsed;
+    const log = document.getElementById("log");
+    log.innerHTML = "";
+    state.logs.forEach(function(item) {
+      const entry = document.createElement("div");
+      entry.className = "log-entry";
+      entry.innerHTML = '<span class="log-age">Age ' + item.age + ':</span> ' + item.text;
+      log.appendChild(entry);
+    });
+    log.scrollTop = log.scrollHeight;
+
+    document.getElementById("choice-box").style.display = "none";
+    document.getElementById("main-controls").style.display = "grid";
+    updateUI();
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
 function resetGame() {
   const fName = firstNames[Math.floor(Math.random() * firstNames.length)];
   const lName = lastNames[Math.floor(Math.random() * lastNames.length)];
@@ -55,16 +90,21 @@ function resetGame() {
     health: 75 + Math.floor(Math.random() * 25),
     smarts: 40 + Math.floor(Math.random() * 50),
     looks: 40 + Math.floor(Math.random() * 50),
-    alive: true
+    alive: true,
+    logs: []
   };
   document.getElementById("log").innerHTML = "";
   document.getElementById("choice-box").style.display = "none";
   document.getElementById("main-controls").style.display = "grid";
   addLog("You were born as " + state.name + ".");
   updateUI();
+  saveGame();
 }
 
 function addLog(text) {
+  state.logs.push({ age: state.age, text: text });
+  if (state.logs.length > 100) state.logs.shift();
+
   const log = document.getElementById("log");
   const entry = document.createElement("div");
   entry.className = "log-entry";
@@ -103,6 +143,7 @@ function ageUp() {
     state.health = 0;
     addLog("You passed away peacefully at age " + state.age + " with $" + state.bank.toLocaleString() + " to your name.");
     updateUI();
+    saveGame();
     return;
   }
 
@@ -110,6 +151,7 @@ function ageUp() {
   if (validDilemmas.length > 0 && Math.random() < 0.35) {
     triggerDilemma(validDilemmas[Math.floor(Math.random() * validDilemmas.length)]);
     updateUI();
+    saveGame();
     return;
   }
 
@@ -123,6 +165,7 @@ function ageUp() {
   }
 
   updateUI();
+  saveGame();
 }
 
 function triggerDilemma(dilemma) {
@@ -145,6 +188,7 @@ function triggerDilemma(dilemma) {
       box.style.display = "none";
       document.getElementById("main-controls").style.display = "grid";
       updateUI();
+      saveGame();
     };
     btnContainer.appendChild(btn);
   });
@@ -171,6 +215,7 @@ function doActivity(type) {
     }
   }
   updateUI();
+  saveGame();
 }
 
 function applyEffects(obj) {
@@ -187,4 +232,6 @@ document.getElementById("btn-exercise").addEventListener("click", function() { d
 document.getElementById("btn-work").addEventListener("click", function() { doActivity("work"); });
 document.getElementById("btn-reset").addEventListener("click", resetGame);
 
-resetGame();
+if (!loadGame()) {
+  resetGame();
+}
