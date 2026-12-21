@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>E-Ink Life Simulator</title>
+<style>
+  :root {
+    --paper: #f2f1ec;
+    --ink: #1a1a1a;
+    --muted: #555550;
+    --border: #1a1a1a;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    transition: none !important;
+    animation: none !important;
+  }
+
+  body {
+    background-color: var(--paper);
+    color: var(--ink);
+    font-family: "Georgia", "Times New Roman", serif;
+    line-height: 1.5;
+    padding: 16px;
+    max-width: 600px;
+    margin: 0 auto;
+    border: 2px solid var(--border);
+  }
+
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    border-bottom: 2px solid var(--border);
+    padding-bottom: 8px;
+    margin-bottom: 12px;
+  }
+
+  header h1 {
+    font-size: 1.25rem;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+  }
+
+  #bank-display {
+    font-family: monospace;
+    font-size: 1rem;
+    font-weight: bold;
+  }
+
+  #log {
+    height: 260px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    padding: 10px;
+    margin-bottom: 12px;
+    background-color: #f7f6f2;
+    font-size: 0.95rem;
+  }
+
+  .log-entry {
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px dashed var(--muted);
+  }
+
+  .log-age {
+    font-weight: bold;
+    font-family: monospace;
+    text-transform: uppercase;
+  }
+
+  #choice-box {
+    border: 2px solid var(--border);
+    padding: 10px;
+    margin-bottom: 12px;
+    display: none;
+    background: var(--paper);
+  }
+
+  #choice-prompt {
+    font-weight: bold;
+    margin-bottom: 8px;
+  }
+
+  .stats-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 14px;
+    font-family: monospace;
+    font-size: 0.85rem;
+  }
+
+  .stat-row {
+    border: 1px solid var(--border);
+    padding: 4px 6px;
+  }
+
+  .stat-bar {
+    height: 8px;
+    border: 1px solid var(--border);
+    margin-top: 3px;
+    background: var(--paper);
+  }
+
+  .stat-fill {
+    height: 100%;
+    background: var(--ink);
+  }
+
+  .controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  button {
+    background-color: var(--paper);
+    color: var(--ink);
+    border: 2px solid var(--border);
+    padding: 10px;
+    font-family: monospace;
+    font-size: 0.95rem;
+    font-weight: bold;
+    cursor: pointer;
+    text-transform: uppercase;
+  }
+
+  button:active {
+    background-color: var(--ink);
+    color: var(--paper);
+  }
+
+  button.primary {
+    grid-column: span 2;
+    font-size: 1.05rem;
+    padding: 12px;
+  }
+
+  .choice-btn {
+    display: block;
+    width: 100%;
+    text-align: left;
+    margin-bottom: 6px;
+    text-transform: none;
+    font-family: "Georgia", serif;
+    font-weight: normal;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1 id="char-name">Arthur Pendelton</h1>
+    <div id="char-meta" style="font-size: 0.85rem; color: var(--muted);">Age 0 • Infant</div>
+  </div>
+  <div id="bank-display">$0</div>
+</header>
+
+<div id="log"></div>
+
+<div id="choice-box">
+  <div id="choice-prompt"></div>
+  <div id="choice-buttons"></div>
+</div>
+
+<div class="stats-grid">
+  <div class="stat-row">
+    Happiness: <span id="val-happy">80</span>%
+    <div class="stat-bar"><div id="bar-happy" class="stat-fill" style="width: 80%;"></div></div>
+  </div>
+  <div class="stat-row">
+    Health: <span id="val-health">90</span>%
+    <div class="stat-bar"><div id="bar-health" class="stat-fill" style="width: 90%;"></div></div>
+  </div>
+  <div class="stat-row">
+    Smarts: <span id="val-smarts">60</span>%
+    <div class="stat-bar"><div id="bar-smarts" class="stat-fill" style="width: 60%;"></div></div>
+  </div>
+  <div class="stat-row">
+    Looks: <span id="val-looks">70</span>%
+    <div class="stat-bar"><div id="bar-looks" class="stat-fill" style="width: 70%;"></div></div>
+  </div>
+</div>
+
+<div class="controls" id="main-controls">
+  <button class="primary" onclick="ageUp()">+ Age Up (1 Year)</button>
+  <button onclick="doActivity('study')">Study / Read</button>
+  <button onclick="doActivity('exercise')">Exercise</button>
+  <button onclick="doActivity('work')">Odd Job (+$)</button>
+  <button onclick="resetGame()">New Life</button>
+</div>
+
+<script>
+  const firstNames = ["Arthur", "Clara", "Julian", "Mabel", "Eleanor", "Silas", "Nora", "Jasper"];
+  const lastNames = ["Pendelton", "Vance", "Mercer", "Thorne", "Sterling", "Blackwood", "Hayes"];
+
+  const randomEvents = [
+    { minAge: 1, maxAge: 5, text: "You learned how to stack wooden blocks without knocking them over.", happy: 5, smarts: 4 },
+    { minAge: 6, maxAge: 12, text: "You won second place in the local spelling bee.", happy: 8, smarts: 6 },
+    { minAge: 6, maxAge: 17, text: "You caught a nasty seasonal cold and stayed in bed reading.", health: -8, smarts: 3 },
+    { minAge: 13, maxAge: 19, text: "You stayed up all night debating philosophy with friends.", happy: 6, smarts: 5, health: -3 },
+    { minAge: 18, maxAge: 65, text: "You found a crisp $50 bill tucked inside a used bookstore novel.", bank: 50, happy: 5 },
+    { minAge: 20, maxAge: 70, text: "A neighbor complimented your sense of style.", looks: 4, happy: 5 },
+    { minAge: 25, maxAge: 80, text: "You pulled a muscle while carrying groceries.", health: -6, happy: -4 }
+  ];
+
+  const dilemmas = [
+    {
+      minAge: 8, maxAge: 16,
+      prompt: "A classmate asks to copy your homework before class. What do you do?",
+      options: [
+        { label: "Let them copy it", result: "You helped them out, though the teacher looked suspicious.", happy: 4, smarts: -2 },
+        { label: "Refuse and offer to tutor them", result: "They were annoyed at first, but you both aced the quiz.", smarts: 6, happy: 2 }
+      ]
+    },
+    {
+      minAge: 18, maxAge: 55,
+      prompt: "A friend pitches a risky local coffee cart investment for $500.",
+      options: [
+        { label: "Invest $500", result: "The cart did surprisingly well! You doubled your money.", bank: 500, happy: 10 },
+        { label: "Politely decline", result: "You kept your savings safe in the bank.", smarts: 3 }
+      ]
+    },
+    {
+      minAge: 22, maxAge: 60,
+      prompt: "Your boss asks you to work through the weekend for a modest bonus.",
+      options: [
+        { label: "Work the weekend", result: "You earned $300, though you feel exhausted.", bank: 300, health: -6, happy: -5 },
+        { label: "Take the weekend off", result: "You rested up and enjoyed a quiet walk in the park.", health: 5, happy: 7 }
+      ]
+    }
+  ];
+
+  let state = {};
+
+  function clamp(val) {
+    return Math.max(0, Math.min(100, val));
+  }
+
+  function resetGame() {
+    const fName = firstNames[Math.floor(Math.random() * firstNames.length)];
+    const lName = lastNames[Math.floor(Math.random() * lastNames.length)];
+    state = {
+      name: `${fName} ${lName}`,
+      age: 0,
+      bank: 0,
+      happy: 70 + Math.floor(Math.random() * 25),
+      health: 75 + Math.floor(Math.random() * 25),
+      smarts: 40 + Math.floor(Math.random() * 50),
+      looks: 40 + Math.floor(Math.random() * 50),
+      alive: true
+    };
+    document.getElementById("log").innerHTML = "";
+    document.getElementById("choice-box").style.display = "none";
+    document.getElementById("main-controls").style.display = "grid";
+    addLog(`You were born as ${state.name}.`);
+    updateUI();
+  }
+
+  function addLog(text) {
+    const log = document.getElementById("log");
+    const entry = document.createElement("div");
+    entry.className = "log-entry";
+    entry.innerHTML = `<span class="log-age">Age ${state.age}:</span> ${text}`;
+    log.appendChild(entry);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function updateUI() {
+    document.getElementById("char-name").textContent = state.name;
+    let stage = "Infant";
+    if (state.age >= 5) stage = "Child";
+    if (state.age >= 13) stage = "Teenager";
+    if (state.age >= 18) stage = "Adult";
+    if (state.age >= 65) stage = "Senior";
+    if (!state.alive) stage = "Deceased";
+
+    document.getElementById("char-meta").textContent = `Age ${state.age} • ${stage}`;
+    document.getElementById("bank-display").textContent = `$${state.bank.toLocaleString()}`;
+
+    ["happy", "health", "smarts", "looks"].forEach(stat => {
+      document.getElementById(`val-${stat}`).textContent = state[stat];
+      document.getElementById(`bar-${stat}`).style.width = `${state[stat]}%`;
+    });
+  }
+
+  function ageUp() {
+    if (!state.alive) return;
+    state.age++;
+
+    if (state.age > 50) state.health = clamp(state.health - Math.floor(Math.random() * 4));
+    if (state.age >= 18) state.bank += Math.floor(state.smarts * 15);
+
+    if (state.health <= 0 || (state.age > 75 && Math.random() < (state.age - 70) * 0.04)) {
+      state.alive = false;
+      state.health = 0;
+      addLog(`You passed away peacefully at age ${state.age} with $${state.bank.toLocaleString()} to your name.`);
+      updateUI();
+      return;
+    }
+
+    const validDilemmas = dilemmas.filter(d => state.age >= d.minAge && state.age <= d.maxAge);
+    if (validDilemmas.length > 0 && Math.random() < 0.35) {
+      triggerDilemma(validDilemmas[Math.floor(Math.random() * validDilemmas.length)]);
+      updateUI();
+      return;
+    }
+
+    const validEvents = randomEvents.filter(e => state.age >= e.minAge && state.age <= e.maxAge);
+    if (validEvents.length > 0) {
+      const ev = validEvents[Math.floor(Math.random() * validEvents.length)];
+      applyEffects(ev);
+      addLog(ev.text);
+    } else {
+      addLog("Another quiet year passed by.");
+    }
+
+    updateUI();
+  }
+
+  function triggerDilemma(dilemma) {
+    const box = document.getElementById("choice-box");
+    const prompt = document.getElementById("choice-prompt");
+    const btnContainer = document.getElementById("choice-buttons");
+
+    document.getElementById("main-controls").style.display = "none";
+    box.style.display = "block";
+    prompt.textContent = dilemma.prompt;
+    btnContainer.innerHTML = "";
+dilemma.options.forEach(opt => {
+const btn = document.createElement("button");
+btn.className = "choice-btn";
+btn.textContent = "\u25B8 " + opt.label;
+btn.onclick = () => {
+applyEffects(opt);
+addLog(opt.result);
+box.style.display = "none";
+document.getElementById("main-controls").style.display = "grid";
+updateUI();
+};
+btnContainer.appendChild(btn);
+});
+}
+function doActivity(type) {
+if (!state.alive) return;
+if (type === "study") {
+state.smarts = clamp(state.smarts + 3);
+state.happy = clamp(state.happy - 1);
+addLog("You spent the afternoon reading at the library. (+Smarts)");
+} else if (type === "exercise") {
+state.health = clamp(state.health + 3);
+state.looks = clamp(state.looks + 2);
+addLog("You went for a long brisk walk. (+Health, +Looks)");
+} else if (type === "work") {
+if (state.age < 14) {
+addLog("You are too young to take on odd jobs.");
+} else {
+const pay = 25 + Math.floor(Math.random() * 50);
+state.bank += pay;
+state.happy = clamp(state.happy - 2);
+addLog("You picked up a quick odd job and earned $" + pay + ".");
+}
+updateUI();
+}
+function applyEffects(obj) {
+if (obj.happy) state.happy = clamp(state.happy + obj.happy);
+if (obj.health) state.health = clamp(state.health + obj.health);
+if (obj.smarts) state.smarts = clamp(state.smarts + obj.smarts);
+if (obj.looks) state.looks = clamp(state.looks + obj.looks);
+if (obj.bank) state.bank += obj.bank;
+}
+resetGame();
+
+</script>
+</body>
+</html>
