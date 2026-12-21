@@ -331,13 +331,11 @@ export default {
 
               el("form", 'method="post" action="/auth/logout" class="inline"', el("button", 'type="submit" class="link"', "Log out"))
             ) +
-         el("p", 'class="chat-links"', el("a", 'href="/mail"', mailLabel) + " · " + el("a", 'href="/members"', "Members") + " · " + el("a", 'href="/neighborhood"', "Neighborhood") + " · " + el("a", 'href="/eink-life.html"', "Life Sim")) +
+                 el("p", 'class="chat-links"', el("a", 'href="/mail"', mailLabel) + " · " + el("a", 'href="/members"', "Members") + " · " + el("a", 'href="/neighborhood"', "Neighborhood") + " · " + el("a", 'href="/eink-life.html"', "Life Sim"))
+  ) +
+  noticeFor(url) + bannerHtml +
+  el("iframe", 'src="/eink-life.html" width="100%" height="600" style="border:none;margin-bottom:12px;"', "") +
 
-          
-
-        
-          noticeFor(url) +     bannerHtml +
-el("iframe", 'src="/eink-life.html" width="100%" height="600" style="border:none;margin-bottom:12px;"', "") +
 
           el("div", 'class="chat-livebar"',
             el("p", 'class="status" id="status"', "Oldest messages at the top. New messages appear at the bottom. " + el("a", 'href="/"', "Refresh")) +
