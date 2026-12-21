@@ -335,7 +335,7 @@ export default {
 
           
 
-          ) +
+        
           noticeFor(url) +     bannerHtml +
 el("iframe", 'src="/eink-life.html" width="100%" height="600" style="border:none;margin-bottom:12px;"', "") +
 
