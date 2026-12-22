@@ -282,3 +282,20 @@ body { font-family: var(--ok-font, Georgia, "Bookerly", "Times New Roman", serif
 .appearance-settings summary { cursor: pointer; font-weight: bold; }
 .appearance-settings select { display: block; width: 100%; max-width: 100%; box-sizing: border-box; padding: 8px; border: 2px solid #000; border-radius: 0; background: #fff; color: #000; font: inherit; }
 .appearance-settings button { margin-top: 10px; }
+
+
+/* Per-user global chat message typography and readable grayscale shades. */
+.chat-message-settings { margin: 10px 0 2px; font-size: 16px; }
+.chat-message-settings summary { cursor: pointer; font-weight: bold; }
+.chat-message-settings form { padding: 6px 0; }
+.chat-message-settings select { display: block; width: 100%; max-width: 320px; box-sizing: border-box; padding: 7px; border: 2px solid #000; background: #fff; color: #000; font: inherit; }
+.chat-message-settings button { margin-top: 8px; padding: 6px 12px; font-size: 16px; }
+.message-font-georgia .text { font-family: Georgia, "Bookerly", "Times New Roman", serif; }
+.message-font-arial .text { font-family: Arial, Helvetica, sans-serif; }
+.message-font-verdana .text { font-family: Verdana, Geneva, sans-serif; }
+.message-font-times .text { font-family: "Times New Roman", Times, serif; }
+.message-font-courier .text { font-family: "Courier New", Courier, monospace; }
+.message-shade-ink .text { color: #000; }
+.message-shade-charcoal .text { color: #333; }
+.message-shade-slate .text { color: #555; }
+.message-shade-gray .text { color: #666; }
