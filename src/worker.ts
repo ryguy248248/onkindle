@@ -493,7 +493,7 @@ document.addEventListener("DOMContentLoaded", function () {
             el("p", 'class="composer-hint"', "Messages are limited to 500 characters.")
           )
         );
-           const head = el("noscript", "", voidEl("meta", 'http-equiv="refresh" content="30"')) + el("script", 'src="/chat.js" defer', "") + `<style>.send-controls{display:block!important;overflow:visible!important;}.send-controls input{display:block;width:100%;box-sizing:border-box;margin-bottom:6px;}.send-controls button{display:inline-block!important;width:auto!important;min-width:72px;padding:8px 16px!important;overflow:visible!important;}</style>` +
+           const head = el("noscript", "", voidEl("meta", 'http-equiv="refresh" content="30"')) + el("script", 'src="/chat.js?v=global-typing-1" defer', "") + `<style>.send-controls{display:block!important;overflow:visible!important;}.send-controls input{display:block;width:100%;box-sizing:border-box;margin-bottom:6px;}.send-controls button{display:inline-block!important;width:auto!important;min-width:72px;padding:8px 16px!important;overflow:visible!important;}</style>` +
 
                    `<script>
       (function() {
