@@ -352,7 +352,7 @@ export default {
         )
       );
       const themeScript = `<script>
-(function () {
+document.addEventListener("DOMContentLoaded", function () {
   var select = document.getElementById("home-theme");
   if (!select) return;
   var allowed = ["classic", "midnight", "ocean", "forest", "sunset", "minimal"];
@@ -367,7 +367,7 @@ export default {
   }
   apply(saved);
   select.addEventListener("change", function () { apply(select.value); });
-})();
+});
 </script>`;
       return page("Home · onkindle", homeHtml, themeScript, "home-wrap");
     }
