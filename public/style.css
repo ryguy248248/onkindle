@@ -240,7 +240,7 @@ button.pixel:focus { outline: 2px dashed #000; outline-offset: -3px; box-shadow:
 
 /* Final compatibility overrides: keep layouts usable on short and narrow e-reader screens. */
 .chat-page { min-height: 0; }
-.chat-page .chat-scroll { min-height: 0; max-height: 58vh; }
+.chat-page .chat-scroll { min-height: 0; max-height: 68vh; }
 .pixel-grid { max-width: 100%; }
 button.pixel { touch-action: manipulation; }
 @media (max-width: 640px) {
