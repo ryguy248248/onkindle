@@ -1062,6 +1062,7 @@ return page("Site updates · onkindle", html);
             <button id="ck-golden" type="submit" class="secondary" style="width:100%; padding:10px;">Tap Golden Cookie (bonus reward)</button>
           </form>
         </div>` +
+        `<h3 class="role-directory">Cookie Milestones</h3><p id="ck-milestones" class="hint"></p>` +
         `<h3 class="role-directory">Top Bakers Leaderboard</h3>` +
         `<ul class="update-list">${leaderRows}</ul>` +
         `<script>
@@ -1077,11 +1078,24 @@ return page("Site updates · onkindle", html);
           var factoryBtn = document.getElementById('ck-up-factory');
           var msgEl = document.getElementById('ck-msg');
           var currentCookies = ${cookies};
+          var perClick = ${perClick};
           var perSec = ${perSec};
+          var milestoneEl = document.getElementById('ck-milestones');
 
           function fmt(n) {
             return Number(n).toLocaleString();
           }
+          function renderMilestones() {
+            if (!milestoneEl) return;
+            var earned = [];
+            if (currentCookies >= 100) earned.push('First 100 cookies');
+            if (currentCookies >= 1000) earned.push('1,000-cookie stash');
+            if (currentCookies >= 10000) earned.push('10,000-cookie vault');
+            if (perClick >= 5) earned.push('Power baker');
+            if (perSec >= 10) earned.push('Cookie factory starter');
+            milestoneEl.textContent = earned.length ? 'Unlocked: ' + earned.join(' · ') : 'Keep baking to unlock your first milestone!';
+          }
+          renderMilestones();
 
           if (perSec > 0) {
             setInterval(function() {
@@ -1109,7 +1123,9 @@ return page("Site updates · onkindle", html);
                   }
                   if (msgEl) msgEl.innerHTML = '';
                   currentCookies = data.cookies;
+                  perClick = data.perClick;
                   perSec = data.perSec;
+                  renderMilestones();
                   if (countEl) countEl.textContent = fmt(data.cookies);
                   if (rateEl) rateEl.textContent = data.perClick + '/click · ' + data.perSec + '/sec';
                   if (bakeBtn) bakeBtn.textContent = 'Bake +' + data.perClick + ' Cookie' + (data.perClick === 1 ? '' : 's');
