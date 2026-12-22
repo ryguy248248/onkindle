@@ -329,9 +329,10 @@ export default {
 
     if (path === "/" || path === "/home") {
       if (!user) return loginPage(url);
-      const [updates, suggestions] = await Promise.all([
+      const [updates, suggestions, unreadNotifications] = await Promise.all([
         env.DB.prepare("SELECT id, title, body, created_at, updated_at FROM updates ORDER BY created_at DESC, id DESC LIMIT 3").all<UpdateRow>(),
         env.DB.prepare("SELECT s.id, s.title, s.body, s.status, s.created_at, (SELECT COUNT(*) FROM suggestion_votes v WHERE v.suggestion_id = s.id) AS vote_count FROM suggestions s ORDER BY vote_count DESC, s.created_at DESC LIMIT 3").all<{ id: number; title: string; body: string; status: string; created_at: number; vote_count: number }>(),
+        env.DB.prepare("SELECT COUNT(*) AS count FROM direct_messages WHERE recipient_id = ? AND is_read = 0").bind(user.id).first<{ count: number }>(),
       ]);
       const updateItems = updates.results.length ? updates.results.map((item) =>
         '<li class="home-feed-item"><a href="/updates"><strong>' + escapeHtml(item.title) + '</strong></a><p>' + escapeHtml(item.body.slice(0, 180)) + (item.body.length > 180 ? "…" : "") + '</p><span class="hint">' + escapeHtml(updateDate(item.created_at)) + '</span></li>'
@@ -340,10 +341,11 @@ export default {
         '<li class="home-feed-item"><a href="/suggestions"><strong>' + escapeHtml(item.title) + '</strong></a><p>' + escapeHtml(item.body.slice(0, 140)) + (item.body.length > 140 ? "…" : "") + '</p><span class="hint">' + escapeHtml(item.status) + " · " + item.vote_count + " votes</span></li>"
       ).join("") : '<li class="home-feed-item">No suggestions yet. Add the first idea!</li>';
       const roleBadges = namedRoles(user.roles).map((role) => el("span", 'class="role-badge"', role)).join(" ");
+      const notificationLabel = "Notifications" + ((unreadNotifications?.count || 0) > 0 ? " (" + unreadNotifications!.count + ")" : "");
       const homeHtml = el("main", 'class="home-page"',
         el("header", 'class="home-topbar"',
           el("div", "", el("p", 'class="home-eyebrow"', "WELCOME BACK") + el("h2", "", "Hey, " + escapeHtml(user.username))) +
-          el("div", 'class="home-account"', el("a", 'href="/profile"', "Profile") + " · " + el("a", 'href="/notifications"', "Notifications") + " · " + el("form", 'method="post" action="/auth/logout" class="inline"', el("button", 'type="submit" class="link"', "Log out")) + (roleBadges ? " " + roleBadges : ""))
+          el("div", 'class="home-account"', el("a", 'href="/profile"', "Profile") + " · " + el("a", 'href="/notifications"', notificationLabel) + " · " + el("form", 'method="post" action="/auth/logout" class="inline"', el("button", 'type="submit" class="link"', "Log out")) + (roleBadges ? " " + roleBadges : ""))
         ) +
         '<section class="home-theme-settings" aria-label="Dashboard theme"><label for="home-theme">Dashboard theme</label><select id="home-theme"><option value="classic">Classic</option><option value="midnight">Midnight</option><option value="ocean">Ocean</option><option value="forest">Forest</option><option value="sunset">Sunset</option><option value="minimal">Minimal</option></select><span id="home-theme-status" class="hint" role="status">Saved on this device</span></section>' +
         el("section", 'class="home-feed-grid"',
@@ -409,6 +411,7 @@ document.addEventListener("DOMContentLoaded", function () {
       .first<{ cnt: number }>();
     const unreadCount = unreadRow?.cnt || 0;
     const mailLabel = unreadCount > 0 ? `Mail (${unreadCount})` : "Mail";
+    const notificationLabel = unreadCount > 0 ? `Notifications (${unreadCount})` : "Notifications";
 
       const fontOptionsHtml = "<option value=\"georgia\" selected>Georgia</option><option value=\"arial\">Arial</option><option value=\"verdana\">Verdana</option><option value=\"times\">Times New Roman</option><option value=\"courier\">Courier New</option>".replace('value="georgia"', 'value="georgia"' + (profileRow?.chat_font === "georgia" || !profileRow?.chat_font ? ' selected' : '')).replace('value="arial"', 'value="arial"' + (profileRow?.chat_font === "arial" ? ' selected' : '')).replace('value="verdana"', 'value="verdana"' + (profileRow?.chat_font === "verdana" ? ' selected' : '')).replace('value="times"', 'value="times"' + (profileRow?.chat_font === "times" ? ' selected' : '')).replace('value="courier"', 'value="courier"' + (profileRow?.chat_font === "courier" ? ' selected' : ''));
       const shadeOptionsHtml = "<option value=\"ink\" selected>Ink</option><option value=\"charcoal\">Charcoal</option><option value=\"slate\">Slate</option><option value=\"gray\">Gray</option>".replace('value="ink"', 'value="ink"' + (profileRow?.chat_shade === "ink" || !profileRow?.chat_shade ? ' selected' : '')).replace('value="charcoal"', 'value="charcoal"' + (profileRow?.chat_shade === "charcoal" ? ' selected' : '')).replace('value="slate"', 'value="slate"' + (profileRow?.chat_shade === "slate" ? ' selected' : '')).replace('value="gray"', 'value="gray"' + (profileRow?.chat_shade === "gray" ? ' selected' : ''));
