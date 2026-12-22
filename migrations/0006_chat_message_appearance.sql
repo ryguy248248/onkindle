@@ -1,0 +1,2 @@
+ALTER TABLE profiles ADD COLUMN chat_font TEXT NOT NULL DEFAULT 'georgia';
+ALTER TABLE profiles ADD COLUMN chat_shade TEXT NOT NULL DEFAULT 'ink';
