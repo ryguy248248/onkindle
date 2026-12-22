@@ -343,3 +343,24 @@ body { font-family: var(--ok-font, Georgia, "Bookerly", "Times New Roman", serif
   .home-panel { padding: 9px; }
   .home-panel-heading { align-items: flex-start; flex-direction: column; }
 }
+
+
+/* Personal dashboard themes. Keep all palettes grayscale-friendly and readable on E-Ink. */
+.home-theme-settings { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 14px 0 4px; padding: 10px 12px; border: 2px solid var(--home-border, #000); background: var(--home-panel-bg, #fff); color: var(--home-text, #000); }
+.home-theme-settings label { font-weight: bold; }
+.home-theme-settings select { min-width: 150px; max-width: 100%; padding: 7px 9px; border: 2px solid var(--home-border, #000); border-radius: 0; background: var(--home-control-bg, #fff); color: var(--home-text, #000); font: inherit; }
+.home-page { color: var(--home-text, #000); }
+.home-page .home-topbar, .home-page .home-panel, .home-page .home-section > h2 { border-color: var(--home-border, #000); }
+.home-page .home-panel, .home-page .home-theme-settings { background: var(--home-panel-bg, #fff); }
+.home-page .home-panel-heading { border-color: var(--home-border, #000); }
+.home-page .home-action { border-color: var(--home-border, #000); color: var(--home-text, #000); background: var(--home-card-bg, #fff); }
+.home-page .home-action-primary { color: var(--home-primary-text, #fff); background: var(--home-primary, #000); border-color: var(--home-primary, #000); }
+.home-page a { color: var(--home-link, inherit); }
+.home-page .hint { color: var(--home-muted, #555); }
+html[data-home-theme="classic"] { --home-text:#000; --home-muted:#555; --home-border:#000; --home-panel-bg:#fff; --home-card-bg:#fff; --home-control-bg:#fff; --home-primary:#000; --home-primary-text:#fff; --home-link:#000; }
+html[data-home-theme="midnight"] { --home-text:#f3f3f3; --home-muted:#c5c5c5; --home-border:#bdbdbd; --home-panel-bg:#242424; --home-card-bg:#303030; --home-control-bg:#242424; --home-primary:#f3f3f3; --home-primary-text:#111; --home-link:#fff; }
+html[data-home-theme="ocean"] { --home-text:#102b3b; --home-muted:#35576a; --home-border:#24566d; --home-panel-bg:#e8f2f5; --home-card-bg:#f5fafb; --home-control-bg:#fff; --home-primary:#24566d; --home-primary-text:#fff; --home-link:#123e55; }
+html[data-home-theme="forest"] { --home-text:#193323; --home-muted:#3d5b48; --home-border:#31583e; --home-panel-bg:#edf3ed; --home-card-bg:#f7faf7; --home-control-bg:#fff; --home-primary:#31583e; --home-primary-text:#fff; --home-link:#214d31; }
+html[data-home-theme="sunset"] { --home-text:#442619; --home-muted:#79513b; --home-border:#8a4c2e; --home-panel-bg:#fff0e6; --home-card-bg:#fff8f2; --home-control-bg:#fff; --home-primary:#8a4c2e; --home-primary-text:#fff; --home-link:#71391f; }
+html[data-home-theme="minimal"] { --home-text:#242424; --home-muted:#666; --home-border:#777; --home-panel-bg:#fff; --home-card-bg:#fff; --home-control-bg:#fff; --home-primary:#555; --home-primary-text:#fff; --home-link:#333; }
+@media (max-width: 480px) { .home-theme-settings { align-items: stretch; flex-direction: column; } .home-theme-settings select { width: 100%; } }

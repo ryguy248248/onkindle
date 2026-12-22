@@ -320,6 +320,7 @@ export default {
           el("div", "", el("p", 'class="home-eyebrow"', "WELCOME BACK") + el("h2", "", "Hey, " + escapeHtml(user.username))) +
           el("div", 'class="home-account"', el("a", 'href="/profile"', "Profile") + " · " + el("form", 'method="post" action="/auth/logout" class="inline"', el("button", 'type="submit" class="link"', "Log out")) + (roleBadges ? " " + roleBadges : ""))
         ) +
+        '<section class="home-theme-settings" aria-label="Dashboard theme"><label for="home-theme">Dashboard theme</label><select id="home-theme"><option value="classic">Classic</option><option value="midnight">Midnight</option><option value="ocean">Ocean</option><option value="forest">Forest</option><option value="sunset">Sunset</option><option value="minimal">Minimal</option></select><span id="home-theme-status" class="hint" role="status">Saved on this device</span></section>' +
         el("section", 'class="home-feed-grid"',
           el("article", 'class="home-panel home-updates"',
             el("div", 'class="home-panel-heading"', el("h2", "", "Latest updates") + el("a", 'href="/updates"', "All updates →")) +
@@ -350,7 +351,25 @@ export default {
           el("div", 'class="home-more-links"', el("a", 'href="/mail"', "Mail") + el("a", 'href="/members"', "Members") + el("a", 'href="/report"', "Report a problem") + (canModerate(user.roles) ? el("a", 'href="/moderation"', "Mod panel") : ""))
         )
       );
-      return page("Home · onkindle", homeHtml, "", "home-wrap");
+      const themeScript = `<script>
+(function () {
+  var select = document.getElementById("home-theme");
+  if (!select) return;
+  var allowed = ["classic", "midnight", "ocean", "forest", "sunset", "minimal"];
+  var saved = "classic";
+  try { saved = localStorage.getItem("onkindle-dashboard-theme") || "classic"; } catch (e) {}
+  if (allowed.indexOf(saved) === -1) saved = "classic";
+  function apply(theme) {
+    if (allowed.indexOf(theme) === -1) theme = "classic";
+    document.documentElement.setAttribute("data-home-theme", theme);
+    select.value = theme;
+    try { localStorage.setItem("onkindle-dashboard-theme", theme); } catch (e) {}
+  }
+  apply(saved);
+  select.addEventListener("change", function () { apply(select.value); });
+})();
+</script>`;
+      return page("Home · onkindle", homeHtml, themeScript, "home-wrap");
     }
 
     if (path === "/chat") {
