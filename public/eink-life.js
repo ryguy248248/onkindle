@@ -58,7 +58,7 @@ function isArray(value) {
 
 function formatMoney(value) {
   var amount = String(Math.floor(Number(value) || 0));
-  return amount.replace(/\\B(?=(\\d{3})+(?!\\d))/g, ",");
+  return amount.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
 function appendLogEntry(log, age, message) {
