@@ -568,7 +568,7 @@ if (path === "/suggestions") {
 
     if (action === "vote") {
       const idValue = String(form.get("id") || "");
-      if (!/^[1-9]\\d*$/.test(idValue) || !Number.isSafeInteger(Number(idValue))) {
+      if (!/^[1-9]\d*$/.test(idValue) || !Number.isSafeInteger(Number(idValue))) {
         return redirect("/suggestions?n=invalid");
       }
       const suggestionId = Number(idValue);
@@ -593,7 +593,7 @@ if (path === "/suggestions") {
       const idValue = String(form.get("id") || "");
       const status = String(form.get("status") || "");
       const allowed = ["Under review", "Planned", "In progress", "Completed", "Declined"];
-      if (!/^[1-9]\\d*$/.test(idValue) || !allowed.includes(status)) {
+      if (!/^[1-9]\d*$/.test(idValue) || !allowed.includes(status)) {
         return redirect("/suggestions?n=invalid");
       }
       await env.DB.prepare("UPDATE suggestions SET status = ?, updated_at = ? WHERE id = ?")
