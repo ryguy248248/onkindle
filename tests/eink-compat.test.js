@@ -75,3 +75,30 @@ test("community suggestions have a chat navigation link and voting routes", asyn
   assert.match(migration, /CREATE TABLE IF NOT EXISTS suggestions/);
   assert.match(migration, /PRIMARY KEY \(suggestion_id, user_id\)/);
 });
+
+test("expanded life simulator and Tic Tac Toe keep e-ink-friendly controls", async () => {
+  const lifeHtml = await read("public/eink-life.html");
+  const lifeScript = await read("public/eink-life.js");
+  const ticHtml = await read("public/tic-tac-toe.html");
+  assert.match(lifeHtml, /id="btn-pet"/);
+  assert.match(lifeHtml, /id="btn-mission"/);
+  assert.match(lifeScript, /function doActivity/);
+  assert.match(lifeScript, /eink_life_daily_mission/);
+  assert.match(ticHtml, /id="mode-ai"/);
+  assert.match(ticHtml, /id="mode-two"/);
+  assert.match(ticHtml, /id="difficulty"/);
+  assert.match(ticHtml, /id="size"/);
+  assert.match(ticHtml, /@supports \(display:grid\)/);
+  const gameScript = ticHtml.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(gameScript, "Tic Tac Toe script should exist");
+  assert.doesNotThrow(() => new Script(gameScript[1]), "Tic Tac Toe script should parse");
+});
+
+test("Cookie Clicker includes additional buildings and milestone tracking", async () => {
+  const worker = await read("src/worker.ts");
+  assert.match(worker, /buy-bakery/);
+  assert.match(worker, /buy-farm/);
+  assert.match(worker, /buy-factory/);
+  assert.match(worker, /Cookie Milestones/);
+  assert.match(worker, /action === "golden"/);
+});
