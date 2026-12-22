@@ -102,3 +102,40 @@ test("Cookie Clicker includes additional buildings and milestone tracking", asyn
   assert.match(worker, /Cookie Milestones/);
   assert.match(worker, /action === "golden"/);
 });
+
+
+test("DM social upgrades include authorized reactions, typing, and pinned conversations", async () => {
+  const worker = await read("src/worker.ts");
+  const migration = await read("migrations/0007_social_extras.sql");
+  const css = await read("public/style.css");
+  assert.match(worker, /action === "typing" \|\| action === "react-dm"/);
+  assert.match(worker, /SELECT id FROM direct_messages WHERE id = \?/);
+  assert.match(worker, /data-emoji/);
+  assert.match(worker, /id="dm-typing"/);
+  assert.match(worker, /action === "pin-chat" \|\| action === "unpin-chat"/);
+  assert.match(worker, /dm_pins/);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS dm_reactions/);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS dm_typing/);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS dm_pins/);
+  assert.match(css, /\.dm-react/);
+  assert.match(css, /\.dm-typing/);
+});
+
+test("profile customization and notification preferences are persisted and applied", async () => {
+  const worker = await read("src/worker.ts");
+  const migration = await read("migrations/0007_social_extras.sql");
+  const css = await read("public/style.css");
+  assert.match(worker, /profile_accent/);
+  assert.match(worker, /profile_banner/);
+  assert.match(worker, /action === "save-notifications"/);
+  assert.match(worker, /Hidden by your preferences/);
+  assert.match(worker, /enabled\.dms/);
+  assert.match(worker, /enabled\.neighborhood/);
+  assert.match(worker, /enabled\.guestbook/);
+  assert.match(worker, /enabled\.updates/);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS notification_preferences/);
+  assert.match(migration, /ALTER TABLE user_profiles ADD COLUMN profile_accent/);
+  assert.match(migration, /ALTER TABLE user_profiles ADD COLUMN profile_banner/);
+  assert.match(css, /\.profile-accent-ocean/);
+  assert.match(css, /\.profile-banner/);
+});
