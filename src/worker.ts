@@ -302,6 +302,57 @@ export default {
       await recordUserIp(env, user.id, clientIp);
     }
 
+    if (path === "/home") {
+      if (!user) return loginPage(url);
+      const [updates, suggestions] = await Promise.all([
+        env.DB.prepare("SELECT id, title, body, created_at, updated_at FROM updates ORDER BY created_at DESC, id DESC LIMIT 3").all<UpdateRow>(),
+        env.DB.prepare("SELECT s.id, s.title, s.body, s.status, s.created_at, (SELECT COUNT(*) FROM suggestion_votes v WHERE v.suggestion_id = s.id) AS vote_count FROM suggestions s ORDER BY vote_count DESC, s.created_at DESC LIMIT 3").all<{ id: number; title: string; body: string; status: string; created_at: number; vote_count: number }>(),
+      ]);
+      const updateItems = updates.results.length ? updates.results.map((item) =>
+        '<li class="home-feed-item"><a href="/updates"><strong>' + escapeHtml(item.title) + '</strong></a><p>' + escapeHtml(item.body.slice(0, 180)) + (item.body.length > 180 ? "…" : "") + '</p><span class="hint">' + escapeHtml(updateDate(item.created_at)) + '</span></li>'
+      ).join("") : '<li class="home-feed-item">No updates posted yet.</li>';
+      const suggestionItems = suggestions.results.length ? suggestions.results.map((item) =>
+        '<li class="home-feed-item"><a href="/suggestions"><strong>' + escapeHtml(item.title) + '</strong></a><p>' + escapeHtml(item.body.slice(0, 140)) + (item.body.length > 140 ? "…" : "") + '</p><span class="hint">' + escapeHtml(item.status) + " · " + item.vote_count + " votes</span></li>"
+      ).join("") : '<li class="home-feed-item">No suggestions yet. Add the first idea!</li>';
+      const roleBadges = namedRoles(user.roles).map((role) => el("span", 'class="role-badge"', role)).join(" ");
+      const homeHtml = el("main", 'class="home-page"',
+        el("header", 'class="home-topbar"',
+          el("div", "", el("p", 'class="home-eyebrow"', "WELCOME BACK") + el("h2", "", "Hey, " + escapeHtml(user.username))) +
+          el("div", 'class="home-account"', el("a", 'href="/profile"', "Profile") + " · " + el("form", 'method="post" action="/auth/logout" class="inline"', el("button", 'type="submit" class="link"', "Log out")) + (roleBadges ? " " + roleBadges : ""))
+        ) +
+        el("section", 'class="home-feed-grid"',
+          el("article", 'class="home-panel home-updates"',
+            el("div", 'class="home-panel-heading"', el("h2", "", "Latest updates") + el("a", 'href="/updates"', "All updates →")) +
+            '<ul class="home-feed-list">' + updateItems + "</ul>"
+          ) +
+          el("article", 'class="home-panel home-suggestions"',
+            el("div", 'class="home-panel-heading"', el("h2", "", "Community ideas") + el("a", 'href="/suggestions"', "Suggestions →")) +
+            '<ul class="home-feed-list">' + suggestionItems + "</ul>"
+          )
+        ) +
+        el("section", 'class="home-section"',
+          el("h2", "", "Jump back in") +
+          el("div", 'class="home-action-grid"',
+            el("a", 'class="home-action home-action-primary" href="/"', el("span", 'class="home-action-icon"', "↗") + el("strong", "", "Global chat") + el("span", "", "Talk with everyone")) +
+            el("a", 'class="home-action" href="/neighborhood"', el("span", 'class="home-action-icon"', "⌂") + el("strong", "", "Neighborhood") + el("span", "", "Posts and conversations"))
+          )
+        ) +
+        el("section", 'class="home-section"',
+          el("h2", "", "Games") +
+          el("div", 'class="home-action-grid home-game-grid"',
+            el("a", 'class="home-action" href="/tic-tac-toe.html"', el("span", 'class="home-action-icon"', "×") + el("strong", "", "Tic Tac Toe") + el("span", "", "Play a quick match")) +
+            el("a", 'class="home-action" href="/eink-life.html"', el("span", 'class="home-action-icon"', "✦") + el("strong", "", "Life Sim") + el("span", "", "Build your own life")) +
+            el("a", 'class="home-action" href="/cookies"', el("span", 'class="home-action-icon"', "●") + el("strong", "", "Cookie Clicker") + el("span", "", "Bake and upgrade"))
+          )
+        ) +
+        el("section", 'class="home-section home-more"',
+          el("h2", "", "More on OnKindle") +
+          el("div", 'class="home-more-links"', el("a", 'href="/mail"', "Mail") + el("a", 'href="/members"', "Members") + el("a", 'href="/report"', "Report a problem") + (canModerate(user.roles) ? el("a", 'href="/moderation"', "Mod panel") : ""))
+        )
+      );
+      return page("Home · onkindle", homeHtml, "", "home-wrap");
+    }
+
     if (path === "/") {
       if (!user) return loginPage(url);
       const [recent, profileRow] = await Promise.all([
@@ -335,7 +386,7 @@ export default {
 
               el("form", 'method="post" action="/auth/logout" class="inline"', el("button", 'type="submit" class="link"', "Log out"))
             ) +
-            el("p", 'class="chat-links"', el("a", 'href="/mail"', mailLabel) + " · " + el("a", 'href="/members"', "Members") + " · " + el("a", 'href="/neighborhood"', "Neighborhood") + " · " + el("a", 'href="/eink-life.html"', "Life Sim") + " · " + el("a", 'href="/tic-tac-toe.html"', "Tic Tac Toe") + " · " + el("a", 'href="/cookies"', "Cookies") + " · " + el("a", 'href="/updates"', "Site updates") + " · " + el("a", 'href="/suggestions"', "Suggestions") + " · " + el("a", 'href="/report"', "Report") + (modLink ? " · " + modLink : "")) +
+            el("p", 'class="chat-links"', el("a", 'href="/home"', "Home") + " · " + el("a", 'href="/mail"', mailLabel) + " · " + el("a", 'href="/members"', "Members") + " · " + el("a", 'href="/neighborhood"', "Neighborhood") + " · " + el("a", 'href="/eink-life.html"', "Life Sim") + " · " + el("a", 'href="/tic-tac-toe.html"', "Tic Tac Toe") + " · " + el("a", 'href="/cookies"', "Cookies") + " · " + el("a", 'href="/updates"', "Site updates") + " · " + el("a", 'href="/suggestions"', "Suggestions") + " · " + el("a", 'href="/report"', "Report") + (modLink ? " · " + modLink : "")) +
             el("details", 'class="chat-message-settings"',
             el("summary", "", "Customize my message style") +
             el("form", 'method="post" action="/api/chat-appearance"',
