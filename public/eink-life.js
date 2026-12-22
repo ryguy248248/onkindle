@@ -271,6 +271,19 @@ function doActivity(type) {
     state.happy = clamp(state.happy + 5);
     state.smarts = clamp(state.smarts + 2);
     addLog("You spent time on a hobby and learned something new.");
+  } else if (type === "shop") {
+    if (state.bank < 100) addLog("You need $100 to buy a new outfit.");
+    else { state.bank -= 100; state.looks = clamp(state.looks + 10); state.happy = clamp(state.happy + 4); addLog("You bought a new outfit and refreshed your style."); }
+  } else if (type === "mission") {
+    var today = new Date().getFullYear() + "-" + new Date().getMonth() + "-" + new Date().getDate();
+    var claimed = "";
+    try { claimed = localStorage.getItem("eink_life_daily_mission") || ""; } catch (e) {}
+    if (claimed === today) addLog("You already completed today's mission. Come back tomorrow.");
+    else {
+      try { localStorage.setItem("eink_life_daily_mission", today); } catch (e) {}
+      state.bank += 100; state.happy = clamp(state.happy + 5);
+      addLog("Daily mission complete: you made time for yourself. Reward: $100 and +5 Happiness!");
+    }
   }
   updateUI();
   saveGame();
@@ -300,6 +313,8 @@ bindClick("btn-home", function() { doActivity("home"); });
 bindClick("btn-career", function() { doActivity("career"); });
 bindClick("btn-travel", function() { doActivity("travel"); });
 bindClick("btn-hobby", function() { doActivity("hobby"); });
+bindClick("btn-shop", function() { doActivity("shop"); });
+bindClick("btn-mission", function() { doActivity("mission"); });
 bindClick("btn-reset", resetGame);
 
 if (!loadGame()) {
