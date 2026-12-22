@@ -8,6 +8,7 @@
   var input = document.getElementById("body");
   var status = document.getElementById("status");
   var onlineCount = document.getElementById("online-count");
+  var typingStatus = document.getElementById("global-typing");
   if (!list || !form || !input || !window.XMLHttpRequest) return;
 
   var latest = parseInt(list.getAttribute("data-latest"), 10) || 0;
@@ -166,6 +167,22 @@
     });
   }
 
+  var lastTypingSent = 0;
+  function sendTyping() {
+    if (!input.value.replace(/^\\s+|\\s+$/g, "")) return;
+    if (new Date().getTime() - lastTypingSent < 1800) return;
+    lastTypingSent = new Date().getTime();
+    request("POST", "/api/typing", "typing=1", function () {});
+  }
+
+  function updateTypingStatus() {
+    request("GET", "/api/typing?t=" + new Date().getTime(), null, function (code, data) {
+      if (code !== 200 || !data || !typingStatus) return;
+      var names = data.typing || [];
+      writeText(typingStatus, names.length ? names.join(", ") + (names.length === 1 ? " is typing…" : " are typing…") : "");
+    });
+  }
+
   function updateOnlineCount() {
     if (!onlineCount) return;
     request("POST", "/api/online", null, function (code, data) {
@@ -176,6 +193,10 @@
       }
     });
   }
+
+  input.onkeyup = sendTyping;
+  input.onchange = sendTyping;
+  input.oninput = sendTyping;
 
   form.onsubmit = function () {
     var text = input.value.replace(/^\s+|\s+$/g, "");
@@ -197,7 +218,9 @@
   setStatus("Live · new messages at the bottom");
   scrollToBottom();
   updateOnlineCount();
+  updateTypingStatus();
   setInterval(poll, POLL_MS);
   setInterval(updateOnlineCount, 30000);
+  setInterval(updateTypingStatus, POLL_MS);
 })();
 
