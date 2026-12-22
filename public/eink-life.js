@@ -42,6 +42,25 @@ var dilemmas = [
 
 var state = {};
 
+function setText(element, value) {
+  if (!element) return;
+  if (typeof element.textContent === "string") element.textContent = value;
+  else if (typeof element.innerText === "string") element.innerText = value;
+  else {
+    while (element.firstChild) element.removeChild(element.firstChild);
+    element.appendChild(document.createTextNode(String(value)));
+  }
+}
+
+function isArray(value) {
+  return Object.prototype.toString.call(value) === "[object Array]";
+}
+
+function formatMoney(value) {
+  var amount = String(Math.floor(Number(value) || 0));
+  return amount.replace(/\\B(?=(\\d{3})+(?!\\d))/g, ",");
+}
+
 function appendLogEntry(log, age, message) {
   var entry = document.createElement("div");
   var label = document.createElement("span");
@@ -68,7 +87,7 @@ function loadGame() {
     var raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return false;
     var parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed.age !== "number" || !Array.isArray(parsed.logs)) return false;
+    if (!parsed || typeof parsed.age !== "number" || !isArray(parsed.logs)) return false;
 
     state = parsed;
     var log = document.getElementById("log");
@@ -119,7 +138,7 @@ function addLog(text) {
 }
 
 function updateUI() {
-  document.getElementById("char-name").textContent = state.name;
+  setText(document.getElementById("char-name"), state.name);
   var stage = "Infant";
   if (state.age >= 5) stage = "Child";
   if (state.age >= 13) stage = "Teenager";
@@ -128,7 +147,7 @@ function updateUI() {
   if (!state.alive) stage = "Deceased";
 
   document.getElementById("char-meta").textContent = "Age " + state.age + " \u2022 " + stage;
-  document.getElementById("bank-display").textContent = "$" + state.bank.toLocaleString();
+  setText(document.getElementById("bank-display"), "$" + formatMoney(state.bank));
 
   ["happy", "health", "smarts", "looks"].forEach(function(stat) {
     document.getElementById("val-" + stat).textContent = state[stat];
@@ -146,13 +165,16 @@ function ageUp() {
   if (state.health <= 0 || (state.age > 75 && Math.random() < (state.age - 70) * 0.04)) {
     state.alive = false;
     state.health = 0;
-    addLog("You passed away peacefully at age " + state.age + " with $" + state.bank.toLocaleString() + " to your name.");
+    addLog("You passed away peacefully at age " + state.age + " with $" + formatMoney(state.bank) + " to your name.");
     updateUI();
     saveGame();
     return;
   }
 
-  var validDilemmas = dilemmas.filter(function(d) { return state.age >= d.minAge && state.age <= d.maxAge; });
+  var validDilemmas = [];
+  for (var di = 0; di < dilemmas.length; di++) {
+    if (state.age >= dilemmas[di].minAge && state.age <= dilemmas[di].maxAge) validDilemmas.push(dilemmas[di]);
+  }
   if (validDilemmas.length > 0 && Math.random() < 0.35) {
     triggerDilemma(validDilemmas[Math.floor(Math.random() * validDilemmas.length)]);
     updateUI();
@@ -160,7 +182,10 @@ function ageUp() {
     return;
   }
 
-  var validEvents = randomEvents.filter(function(e) { return state.age >= e.minAge && state.age <= e.maxAge; });
+  var validEvents = [];
+  for (var ei = 0; ei < randomEvents.length; ei++) {
+    if (state.age >= randomEvents[ei].minAge && state.age <= randomEvents[ei].maxAge) validEvents.push(randomEvents[ei]);
+  }
   if (validEvents.length > 0) {
     var ev = validEvents[Math.floor(Math.random() * validEvents.length)];
     applyEffects(ev);
