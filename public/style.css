@@ -275,3 +275,10 @@ button.pixel { touch-action: manipulation; }
   .suggestion-status label { display: block; margin-bottom: 6px; }
   .suggestion-status select { width: 100%; }
 }
+
+/* User-selectable typography; system fonts work offline and on e-ink browsers. */
+body { font-family: var(--ok-font, Georgia, "Bookerly", "Times New Roman", serif); font-size: var(--ok-font-size, 20px); }
+.appearance-settings { margin: 18px 0; padding: 10px; border: 2px solid #000; }
+.appearance-settings summary { cursor: pointer; font-weight: bold; }
+.appearance-settings select { display: block; width: 100%; max-width: 100%; box-sizing: border-box; padding: 8px; border: 2px solid #000; border-radius: 0; background: #fff; color: #000; font: inherit; }
+.appearance-settings button { margin-top: 10px; }
