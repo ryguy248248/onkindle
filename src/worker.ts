@@ -1598,3 +1598,355 @@ return page("Site updates · onkindle", html);
             setInterval(poll, 3000);
           })();
           </script>`;
+
+        return page(`DM: ${partner.username} · onkindle`, html);
+      }
+
+      const { results: recentDms } = await env.DB.prepare(
+        `SELECT sender_id, sender_name, recipient_id, recipient_name, body, is_read, created_at
+         FROM direct_messages
+         WHERE sender_id = ? OR recipient_id = ?
+         ORDER BY id DESC LIMIT 100`
+      )
+        .bind(user.id, user.id)
+        .all<{ sender_id: string; sender_name: string; recipient_id: string; recipient_name: string; body: string; is_read: number; created_at: number }>();
+
+      const convos = new Map<string, { otherName: string; lastBody: string; unread: boolean; when: number }>();
+      for (const m of recentDms) {
+        const isIncoming = m.recipient_id === user.id;
+        const otherId = isIncoming ? m.sender_id : m.recipient_id;
+        const otherName = isIncoming ? m.sender_name : m.recipient_name;
+        if (!convos.has(otherId)) {
+          convos.set(otherId, {
+            otherName,
+            lastBody: (isIncoming ? "" : "You: ") + m.body,
+            unread: isIncoming && m.is_read === 0,
+            when: m.created_at,
+          });
+        }
+      }
+
+      const nParam = url.searchParams.get("n");
+      const feedback =
+        nParam === "notfound"
+          ? notice("No user found with that username.", "error")
+          : nParam === "invalid"
+          ? notice("Please enter a valid username.", "error")
+          : "";
+
+      const convoListHtml = convos.size
+        ? `<ul class="update-list">` +
+          Array.from(convos.values())
+            .map(
+              (c) =>
+              `<li><a href="/mail?with=${encodeURIComponent(c.otherName)}"><strong>${escapeHtml(c.otherName)}</strong></a>${c.unread ? ' <span class="role-badge">NEW</span>' : ""} <span class="hint">(${updateDate(c.when)})</span><br><span class="hint">${escapeHtml(c.lastBody.slice(0, 80))}</span></li>`
+            )
+            .join("") +
+          `</ul>`
+        : '<p class="hint">No conversations yet. Type a username above to start chatting!</p>';
+
+      const html =
+        el("p", 'class="hint"', '<a href="/">Back to main chat</a> · <a href="/members">Members</a> · <a href="/neighborhood">Neighborhood</a>') +
+        el("h2", "", "Direct Message Chats") +
+        el("p", 'class="lede"', "Type a member's username to open a live 1-on-1 chat.") +
+        feedback +
+        `<form method="post" action="/mail" style="display:flex; gap:6px; margin:12px 0;">
+          <input type="hidden" name="action" value="open-chat">
+          <input name="to" type="text" maxlength="30" placeholder="Enter exact username to chat..." required style="flex:1; padding:8px;">
+          <button type="submit" style="padding:8px 14px;">Open Chat</button>
+        </form>` +
+        `<h3 class="role-directory">Your Conversations</h3>` +
+        convoListHtml;
+
+      return page("Direct Messages · onkindle", html);
+    }
+    if (path === "/report") {
+      if (req.method !== "GET" && req.method !== "POST") {
+        return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, POST" } });
+      }
+      if (!user) {
+        return redirect("/?n=forbidden");
+      }
+
+      if (req.method === "POST") {
+        if (!isSameOrigin(req)) return new Response("Forbidden", { status: 403 });
+        if (!req.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded")) {
+          return new Response("Unsupported form type", { status: 415 });
+        }
+
+        const form = await req.formData();
+        const targetName = String(form.get("target") || "").trim();
+        const reason = String(form.get("reason") || "").trim();
+
+        if (!targetName || !reason || reason.length > 500) {
+          return redirect("/report?n=invalid");
+        }
+
+        await env.DB.prepare(
+          "INSERT INTO user_reports (reporter_id, reporter_name, reported_name, reason, status, created_at) VALUES (?, ?, ?, ?, 'open', ?)"
+        )
+          .bind(user.id, user.username, targetName, reason, Date.now())
+          .run();
+
+        return redirect("/report?n=sent");
+      }
+
+      const prefillUser = (url.searchParams.get("user") || "").trim();
+      const nParam = url.searchParams.get("n");
+      const feedback =
+        nParam === "sent"
+          ? notice("Report submitted! A Mod, Dev, or Owner will review it shortly.")
+          : nParam === "invalid"
+          ? notice("Enter a username/subject and a reason under 500 characters.", "error")
+          : "";
+
+      const html =
+        el("p", 'class="hint"', '<a href="/">Back to chat</a> · <a href="/members">Members</a>') +
+        el("h2", "", "Submit a Report") +
+        el("p", 'class="lede"', "Send a private report directly to Mods, Devs, and Owners.") +
+        feedback +
+        `<form method="post" action="/report" class="update-form">
+          <label>Username or Message Info <input name="target" type="text" maxlength="60" value="${escapeHtml(prefillUser)}" placeholder="Who or what are you reporting?" required></label>
+          <label>What happened? <textarea name="reason" rows="4" maxlength="500" placeholder="Describe the issue clearly..." required></textarea></label>
+          <button type="submit">Send Report to Staff</button>
+        </form>`;
+
+      return page("Report · onkindle", html);
+    }
+
+if (path === "/moderation") {
+if (!user) return redirect("/");
+if (!canModerate(user.roles)) return new Response("Only chat staff can open this page.", { status: 403 });
+if (req.method === "POST") {
+if (!isSameOrigin(req)) return new Response("Forbidden", { status: 403 });
+const form = await req.formData();
+const action = String(form.get("action") || "");        if (action === "resolve-report") {
+          const repId = Number(form.get("id") || 0);
+          if (repId > 0) {
+            await env.DB.prepare("UPDATE user_reports SET status = 'resolved' WHERE id = ?").bind(repId).run();
+          }
+          return redirect("/moderation?n=saved");
+        }
+        if (action === "pin-banner") {
+          const bannerText = String(form.get("banner") || "").trim().slice(0, 220);
+          if (bannerText) {
+            await env.DB.prepare(
+              "INSERT INTO site_settings (key, value, updated_by, updated_at) VALUES ('announcement', ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at"
+            )
+              .bind(bannerText, user.username, Date.now())
+              .run();
+          } else {
+            await env.DB.prepare("DELETE FROM site_settings WHERE key = 'announcement'").run();
+          }
+          return redirect("/moderation?n=saved");
+        }
+
+if (action === "roles") {
+if (!isOwner(user.roles)) return new Response("Only the owner can manage roles.", { status: 403 });
+const targetId = String(form.get("account") || "");
+const target = await env.DB.prepare("SELECT id, roles FROM users WHERE id = ?").bind(targetId).first<{ id: string; roles: string }>();
+if (!target || target.id === user.id) return redirect("/moderation?n=locked");
+const targetRoles: string[] = JSON.parse(target.roles || "[]");
+const updatedRoles = replaceManagedRoles(targetRoles, form.getAll("role").filter((role) => role !== ""));
+if (!updatedRoles) return redirect("/moderation?n=invalid");
+await env.DB.prepare("UPDATE users SET roles = ? WHERE id = ?").bind(JSON.stringify(updatedRoles), target.id).run();
+return redirect("/moderation?n=saved");
+}
+
+if (action === "temp-ban") {
+const targetId = String(form.get("account") || "");
+const duration = BAN_DURATIONS[String(form.get("duration") || "")];
+const reason = String(form.get("reason") || "").trim();
+if (!duration || duration > tempBanLimitMs(user.roles) || reason.length > 200) {
+return redirect("/moderation?n=invalid");
+}
+const target = await env.DB.prepare("SELECT id, roles FROM users WHERE id = ?").bind(targetId).first<{ id: string; roles: string }>();
+const targetRoles = target ? JSON.parse(target.roles || "[]") as string[] : [];
+if (!target || target.id === user.id || roleLevel(user.roles) <= roleLevel(targetRoles)) {
+return redirect("/moderation?n=locked");
+}
+const now = Date.now();
+await env.DB.prepare("DELETE FROM bans WHERE kind = 'account' AND subject = ?").bind(target.id).run();
+await env.DB.prepare("INSERT INTO bans (kind, subject, reason, created_by, created_at, expires_at) VALUES ('account', ?, ?, ?, ?, ?)")
+.bind(target.id, reason || "Temporary moderation ban", user.id, now, now + duration).run();
+return redirect("/moderation?n=ban-saved");
+}
+
+if (action === "ip-ban") {
+if (!isOwner(user.roles)) return new Response("Only the owner can ban IP addresses.", { status: 403 });
+const targetUserId = String(form.get("user_id") || "").trim();
+const reason = String(form.get("reason") || "").trim();
+if (!targetUserId || reason.length > 200) return redirect("/moderation?n=invalid");
+const target = await env.DB.prepare(
+  "SELECT u.id, u.username, i.ip FROM users u JOIN user_ips i ON i.user_id = u.id WHERE u.id = ?"
+).bind(targetUserId).first<{ id: string; username: string; ip: string }>();
+if (!target) return redirect("/moderation?n=ip-unavailable");
+const targetIp = normalizeIp(target.ip);
+if (!targetIp) return redirect("/moderation?n=ip-unavailable");
+if (target.id === user.id || targetIp === clientIp) return redirect("/moderation?n=locked");
+if (await activeBan(env, "ip", targetIp)) return redirect("/moderation?n=ban-exists");
+await env.DB.prepare("INSERT INTO bans (kind, subject, reason, created_by, created_at, expires_at) VALUES ('ip', ?, ?, ?, ?, NULL)")
+.bind(targetIp, reason || "IP moderation ban for " + target.username, user.id, Date.now()).run();
+return redirect("/moderation?n=ban-saved");
+}
+
+if (action === "unban") {
+const banIdValue = String(form.get("ban") || "");
+if (!/^[1-9]\d*$/.test(banIdValue) || !Number.isSafeInteger(Number(banIdValue))) {
+return redirect("/moderation?n=invalid");
+}
+const ban = await env.DB.prepare("SELECT id, kind, subject FROM bans WHERE id = ?")
+.bind(Number(banIdValue)).first<{ id: number; kind: string; subject: string }>();
+if (!ban) return redirect("/moderation?n=invalid");
+if (ban.kind === "ip" && !isOwner(user.roles)) return new Response("Only the owner can remove IP bans.", { status: 403 });
+if (ban.kind === "account" && !isOwner(user.roles)) {
+const target = await env.DB.prepare("SELECT roles FROM users WHERE id = ?").bind(ban.subject).first<{ roles: string }>();
+const targetRoles = target ? JSON.parse(target.roles || "[]") as string[] : [];
+if (!target || roleLevel(user.roles) <= roleLevel(targetRoles)) return redirect("/moderation?n=locked");
+}
+await env.DB.prepare("DELETE FROM bans WHERE id = ?").bind(ban.id).run();
+return redirect("/moderation?n=unbanned");
+}
+return redirect("/moderation?n=invalid");
+}
+      const { results: openReports } = await env.DB.prepare(
+        "SELECT id, reporter_name, reported_name, reason, created_at FROM user_reports WHERE status = 'open' ORDER BY id DESC LIMIT 50"
+      ).all<{ id: number; reporter_name: string; reported_name: string; reason: string; created_at: number }>();
+
+      const reportsHtml = openReports.length
+        ? `<ul class="update-list">` +
+          openReports
+            .map(
+              (r) =>
+                `<li><strong>${escapeHtml(r.reported_name)}</strong> <span class="hint">(reported by <a href="/u/${encodeURIComponent(r.reporter_name)}">${escapeHtml(r.reporter_name)}</a> · ${updateDate(r.created_at)})</span><br>${escapeHtml(r.reason)} <form method="post" action="/moderation" class="inline"><input type="hidden" name="action" value="resolve-report"><input type="hidden" name="id" value="${r.id}"><button type="submit" class="link">Resolve</button></form></li>`
+            )
+            .join("") +
+          `</ul>`
+        : '<p class="hint">No open reports right now.</p>';
+
+const accounts = isOwner(user.roles)
+  ? await env.DB.prepare("SELECT u.id, u.username, u.roles, i.ip AS last_ip FROM users u LEFT JOIN user_ips i ON i.user_id = u.id ORDER BY u.username ASC").all<{ id: string; username: string; roles: string; last_ip: string | null }>()
+  : await env.DB.prepare("SELECT id, username, roles, NULL AS last_ip FROM users ORDER BY username ASC").all<{ id: string; username: string; roles: string; last_ip: string | null }>();
+const rows = accounts.results.map((acc) => {
+const accRoles: string[] = JSON.parse(acc.roles || "[]");
+const heading = el("strong", 'class="role-account"', escapeHtml(acc.username));
+const badges = namedRoles(accRoles).map((r) => el("span", 'class="role-badge"', r)).join(" ");
+if (acc.id === user.id) return el("li", "", heading + badges + " " + el("span", 'class="hint"', "Your own roles are locked."));
+const canBanTarget = roleLevel(user.roles) > roleLevel(accRoles);
+if (!isOwner(user.roles) && !canBanTarget) {
+return el("li", "", heading + badges + " " + el("span", 'class="hint"', "Higher-ranking staff are protected."));
+}
+let roleForm = "";
+if (isOwner(user.roles)) {
+const roleOptions = [el("option", 'value=""' + (accRoles.length === 0 ? " selected" : ""), "Member")].concat(
+managedRoles.map((role) => el("option", 'value="' + role + '"' + (accRoles.includes(role) ? " selected" : ""), roleLabels[role]))
+).join("");
+roleForm = el("form", 'method="post" action="/moderation" class="role-form"',
+voidEl("input", 'type="hidden" name="action" value="roles"') +
+voidEl("input", 'type="hidden" name="account" value="' + escapeHtml(acc.id) + '"') +
+el("label", "", "Role " + el("select", 'name="role"', roleOptions)) +
+el("button", 'type="submit"', "Save roles")
+);
+}
+const maxDuration = canBanTarget ? tempBanLimitMs(user.roles) : 0;
+const durationOptions = [["hour", "1 hour"], ["sixHours", "6 hours"], ["day", "1 day"], ["twoDays", "2 days"]]
+  .filter(([key]) => BAN_DURATIONS[key] <= maxDuration)
+  .map(([key, label]) => el("option", 'value="' + key + '"', label))
+  .join("");
+const banForm = maxDuration
+? el("form", 'method="post" action="/moderation" class="role-form ban-form"',
+voidEl("input", 'type="hidden" name="action" value="temp-ban"') +
+voidEl("input", 'type="hidden" name="account" value="' + escapeHtml(acc.id) + '"') +
+el("label", "", "Temporary ban " + el("select", 'name="duration" required', durationOptions)) +
+el("label", "", "Reason " + voidEl("input", 'type="text" name="reason" maxlength="200"')) +
+el("button", 'type="submit"', "Ban account")
+)
+: "";
+const ipBanForm = isOwner(user.roles) && acc.last_ip
+? el("form", 'method="post" action="/moderation" class="role-form ban-form"',
+voidEl("input", 'type="hidden" name="action" value="ip-ban"') +
+voidEl("input", 'type="hidden" name="user_id" value="' + escapeHtml(acc.id) + '"') +
+el("label", "", "Reason " + voidEl("input", 'type="text" name="reason" maxlength="200"')) +
+el("button", 'type="submit"', "Ban this user's IP")
+)
+: "";
+return el("li", "", heading + (badges || el("span", 'class="hint"', "Member")) + roleForm + banForm + ipBanForm);
+}).join("");
+const result = url.searchParams.get("n");
+let feedback = "";
+if (result === "saved") feedback = notice("Roles saved.");
+else if (result === "locked") feedback = notice("That account’s roles can’t be edited here.", "error");
+else if (result === "invalid") feedback = notice("That change was not valid.", "error");
+else if (result === "ban-saved") feedback = notice("Ban saved.");
+else if (result === "unbanned") feedback = notice("Ban removed.");
+else if (result === "ban-exists") feedback = notice("That IP already has an active ban.", "error");
+else if (result === "ip-unavailable") feedback = notice("That user has no saved IP address to ban.", "error");
+const listSection = accounts.results.length ? el("ul", 'class="role-list"', rows) : el("p", 'class="hint"', "No chat accounts yet.");
+
+let ipBanSection = "";
+if (isOwner(user.roles)) {
+const ipBanOptions = accounts.results
+  .filter((acc) => acc.last_ip && acc.id !== user.id)
+  .map((acc) => el("option", 'value="' + escapeHtml(acc.id) + '"', escapeHtml(acc.username)))
+  .join("");
+ipBanSection =
+el("h3", 'class="role-directory"', "Ban a user's IP address") +
+(ipBanOptions
+? el("form", 'method="post" action="/moderation" class="role-form ban-form"',
+voidEl("input", 'type="hidden" name="action" value="ip-ban"') +
+el("label", "", "User " + el("select", 'name="user_id" required',
+el("option", 'value="" selected disabled', "Select a user") + ipBanOptions)) +
+el("label", "", "Reason " + voidEl("input", 'type="text" name="reason" maxlength="200"')) +
+el("button", 'type="submit"', "Ban user's IP")
+)
+: el("p", 'class="hint"', "No users have a saved IP address yet."));
+}
+
+const { results: activeBans } = await env.DB.prepare(
+"SELECT b.id, b.kind, b.subject, b.reason, b.expires_at, u.username FROM bans b LEFT JOIN users u ON b.kind = 'account' AND b.subject = u.id WHERE b.expires_at IS NULL OR b.expires_at > ? ORDER BY b.created_at DESC LIMIT 100"
+).bind(Date.now()).all<{ id: number; kind: string; subject: string; reason: string; expires_at: number | null; username: string | null }>();
+const banRows = activeBans
+  .filter((ban) => ban.kind !== "ip" || isOwner(user.roles))
+  .map((ban) => {
+    const subject = ban.kind === "ip" ? ban.subject : ban.username || "Account";
+    const expiry = ban.expires_at === null ? "Permanent" : new Date(ban.expires_at).toISOString().replace("T", " ").slice(0, 16) + " UTC";
+    return el("li", "", el("strong", "", escapeHtml(subject)) + " — " + escapeHtml(ban.reason) +
+      " <span class=\"hint\">Until " + escapeHtml(expiry) + "</span> " +
+      el("form", 'method="post" action="/moderation" class="inline"',
+        voidEl("input", 'type="hidden" name="action" value="unban"') +
+        voidEl("input", 'type="hidden" name="ban" value="' + ban.id + '"') +
+        el("button", 'type="submit" class="link"', "Remove ban")
+      )
+    );
+  }).join("");
+const banList = el("h3", 'class="role-directory"', "Active bans") +
+  (banRows ? el("ul", 'class="role-list"', banRows) : el("p", 'class="hint"', "No active bans."));
+
+const html =
+el("p", 'class="hint"', el("a", 'href="/"', "Back to chat")) +
+el("h2", "", "Mod panel " + el("span", 'class="role-badge"', isOwner(user.roles) ? "Owner" : namedRoles(user.roles).join(" / "))) +
+el("p", 'class="lede"', isOwner(user.roles)
+  ? "Assign staff roles, temp-ban accounts for up to 2 days, and permanently IP-ban users."
+  : user.roles.includes("dev")
+    ? "Temp-ban lower-ranking accounts for up to 2 days."
+    : "Temp-ban member accounts for up to 1 day.") +
+        feedback +
+      el("h3", 'class="role-directory"', `Open Reports (${openReports.length})`) +
+      reportsHtml +
+      
+        el("h3", 'class="role-directory"', "Pinned Chat Announcement") +
+        `<form method="post" action="/moderation" class="role-form ban-form">
+          <input type="hidden" name="action" value="pin-banner">
+          <label>Banner message (leave blank and save to clear) <input type="text" name="banner" maxlength="220" placeholder="e.g. Welcome to onkindle! Check out /updates for new features."></label>
+          <button type="submit">Update Banner</button>
+        </form>` +
+      
+
+ipBanSection +
+el("h3", 'class="role-directory"', "Chat accounts") +
+listSection;
+return page("Mod panel · onkindle", html + banList);
+}
+return new Response("Not found", { status: 404 });
+},
+};
