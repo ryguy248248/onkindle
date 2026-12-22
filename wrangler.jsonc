@@ -20,5 +20,12 @@
         "database_id": "2e1dc954-1147-40d7-bf74-da2a384b3eac"
       }
     ]
+  },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true
+    }
   }
 }
