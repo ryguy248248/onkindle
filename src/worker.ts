@@ -305,11 +305,28 @@ export default {
     if (path === "/notifications") {
       if (!user) return redirect("/?n=forbidden");
       if (req.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET" } });
+      const prefs = await env.DB.prepare("SELECT dms, neighborhood, guestbook, updates FROM notification_preferences WHERE user_id = ?")
+        .bind(user.id)
+        .first<{ dms: number; neighborhood: number; guestbook: number; updates: number }>();
+      const enabled = {
+        dms: prefs?.dms !== 0,
+        neighborhood: prefs?.neighborhood !== 0,
+        guestbook: prefs?.guestbook !== 0,
+        updates: prefs?.updates !== 0,
+      };
       const [unread, replies, guestbook, updates] = await Promise.all([
-        env.DB.prepare("SELECT sender_name, COUNT(*) AS count, MAX(created_at) AS latest FROM direct_messages WHERE recipient_id = ? AND is_read = 0 GROUP BY sender_id, sender_name ORDER BY latest DESC").bind(user.id).all<{ sender_name: string; count: number; latest: number }>(),
-        env.DB.prepare("SELECT c.author, c.body, c.created_at, p.title FROM neighborhood_comments c JOIN neighborhood_posts p ON p.id = c.post_id WHERE p.user_id = ? AND c.user_id != ? ORDER BY c.created_at DESC LIMIT 15").bind(user.id, user.id).all<{ author: string; body: string; created_at: number; title: string }>(),
-        env.DB.prepare("SELECT author_name, body, created_at FROM profile_guestbook WHERE profile_user_id = ? AND author_id != ? ORDER BY created_at DESC LIMIT 15").bind(user.id, user.id).all<{ author_name: string; body: string; created_at: number }>(),
-        env.DB.prepare("SELECT id, title, body, created_at FROM updates ORDER BY created_at DESC, id DESC LIMIT 5").all<{ id: number; title: string; body: string; created_at: number }>(),
+        enabled.dms
+          ? env.DB.prepare("SELECT sender_name, COUNT(*) AS count, MAX(created_at) AS latest FROM direct_messages WHERE recipient_id = ? AND is_read = 0 GROUP BY sender_id, sender_name ORDER BY latest DESC").bind(user.id).all<{ sender_name: string; count: number; latest: number }>()
+          : Promise.resolve({ results: [] as Array<{ sender_name: string; count: number; latest: number }> }),
+        enabled.neighborhood
+          ? env.DB.prepare("SELECT c.author, c.body, c.created_at, p.title FROM neighborhood_comments c JOIN neighborhood_posts p ON p.id = c.post_id WHERE p.user_id = ? AND c.user_id != ? ORDER BY c.created_at DESC LIMIT 15").bind(user.id, user.id).all<{ author: string; body: string; created_at: number; title: string }>()
+          : Promise.resolve({ results: [] as Array<{ author: string; body: string; created_at: number; title: string }> }),
+        enabled.guestbook
+          ? env.DB.prepare("SELECT author_name, body, created_at FROM profile_guestbook WHERE profile_user_id = ? AND author_id != ? ORDER BY created_at DESC LIMIT 15").bind(user.id, user.id).all<{ author_name: string; body: string; created_at: number }>()
+          : Promise.resolve({ results: [] as Array<{ author_name: string; body: string; created_at: number }> }),
+        enabled.updates
+          ? env.DB.prepare("SELECT id, title, body, created_at FROM updates ORDER BY created_at DESC, id DESC LIMIT 5").all<{ id: number; title: string; body: string; created_at: number }>()
+          : Promise.resolve({ results: [] as Array<{ id: number; title: string; body: string; created_at: number }> }),
       ]);
       const unreadCount = unread.results.reduce((sum, item) => sum + item.count, 0);
       const activity: Array<{ when: number; html: string }> = [];
@@ -319,10 +336,20 @@ export default {
       for (const item of updates.results) activity.push({ when: item.created_at, html: '<li><strong>Site update: <a href="/updates">' + escapeHtml(item.title) + '</a></strong><p>' + escapeHtml(item.body.slice(0, 180)) + '</p><span class="hint">' + escapeHtml(updateDate(item.created_at)) + '</span></li>' });
       activity.sort((a, b) => b.when - a.when);
       const activityHtml = activity.length ? '<ul class="update-list">' + activity.slice(0, 30).map((item) => item.html).join("") + '</ul>' : '<p class="hint">You are all caught up. New messages and activity will show up here.</p>';
+      const disabledLabels = [
+        !enabled.dms ? "direct messages" : "",
+        !enabled.neighborhood ? "neighborhood replies" : "",
+        !enabled.guestbook ? "guestbook notes" : "",
+        !enabled.updates ? "site updates" : "",
+      ].filter(Boolean);
+      const settingsHint = disabledLabels.length
+        ? '<p class="hint">Hidden by your preferences: ' + escapeHtml(disabledLabels.join(", ")) + '. Change these on your profile.</p>'
+        : "";
       const html =
-        el("p", 'class="hint"', '<a href="/">Back to dashboard</a> · <a href="/mail">Direct messages</a> · <a href="/neighborhood">Neighborhood</a>') +
+        el("p", 'class="hint"', '<a href="/">Back to dashboard</a> · <a href="/mail">Direct messages</a> · <a href="/neighborhood">Neighborhood</a> · <a href="/profile">Notification settings</a>') +
         el("h2", "", "Notifications") +
         el("p", 'class="lede"', unreadCount ? "You have " + unreadCount + " unread direct message" + (unreadCount === 1 ? "." : "s.") : "You have no unread direct messages.") +
+        settingsHint +
         el("h3", 'class="role-directory"', "Recent activity") + activityHtml;
       return page("Notifications · onkindle", html);
     }
