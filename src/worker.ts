@@ -331,7 +331,7 @@ export default {
 
               el("form", 'method="post" action="/auth/logout" class="inline"', el("button", 'type="submit" class="link"', "Log out"))
             ) +
-            el("p", 'class="chat-links"', el("a", 'href="/mail"', mailLabel) + " · " + el("a", 'href="/members"', "Members") + " · " + el("a", 'href="/neighborhood"', "Neighborhood") + " · " + el("a", 'href="/eink-life.html"', "Life Sim") + " · " + el("a", 'href="/cookies"', "Cookies") + " · " + el("a", 'href="/updates"', "Site updates") + " · " + el("a", 'href="/report"', "Report") + (modLink ? " · " + modLink : ""))
+            el("p", 'class="chat-links"', el("a", 'href="/mail"', mailLabel) + " · " + el("a", 'href="/members"', "Members") + " · " + el("a", 'href="/neighborhood"', "Neighborhood") + " · " + el("a", 'href="/eink-life.html"', "Life Sim") + " · " + el("a", 'href="/cookies"', "Cookies") + " · " + el("a", 'href="/updates"', "Site updates") + " · " + el("a", 'href="/suggestions"', "Suggestions") + " · " + el("a", 'href="/report"', "Report") + (modLink ? " · " + modLink : ""))
 
 
           
@@ -529,6 +529,131 @@ el("button", 'type="submit" name="action" value="remove" class="secondary"', "Re
 )
 );
 return page("Profile picture · onkindle", html, el("script", 'src="/profile.js" defer', ""));
+}
+if (path === "/suggestions") {
+  if (req.method !== "GET" && req.method !== "POST") {
+    return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, POST" } });
+  }
+  if (!user) return redirect("/?n=forbidden");
+
+  if (req.method === "POST") {
+    if (!isSameOrigin(req)) return new Response("Forbidden", { status: 403 });
+    if (!req.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded")) {
+      return new Response("Unsupported form type", { status: 415 });
+    }
+    const form = await req.formData();
+    const action = String(form.get("action") || "");
+
+    if (action === "create") {
+      const titleValue = form.get("title");
+      const bodyValue = form.get("body");
+      if (typeof titleValue !== "string" || typeof bodyValue !== "string") {
+        return redirect("/suggestions?n=invalid");
+      }
+      const title = titleValue.trim();
+      const body = bodyValue.trim();
+      if (!title || title.length > 100 || !body || body.length > 1200) {
+        return redirect("/suggestions?n=invalid");
+      }
+      const recent = await env.DB.prepare(
+        "SELECT id FROM suggestions WHERE user_id = ? AND created_at > ? LIMIT 1"
+      ).bind(user.id, Date.now() - 30 * 1000).first<{ id: number }>();
+      if (recent) return redirect("/suggestions?n=slow");
+      const now = Date.now();
+      await env.DB.prepare(
+        "INSERT INTO suggestions (user_id, author, title, body, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'Under review', ?, ?)"
+      ).bind(user.id, user.username, title, body, now, now).run();
+      return redirect("/suggestions?n=created");
+    }
+
+    if (action === "vote") {
+      const idValue = String(form.get("id") || "");
+      if (!/^[1-9]\d*$/.test(idValue) || !Number.isSafeInteger(Number(idValue))) {
+        return redirect("/suggestions?n=invalid");
+      }
+      const suggestionId = Number(idValue);
+      const exists = await env.DB.prepare("SELECT id FROM suggestions WHERE id = ?")
+        .bind(suggestionId).first<{ id: number }>();
+      if (!exists) return redirect("/suggestions?n=missing");
+      const vote = await env.DB.prepare(
+        "SELECT suggestion_id FROM suggestion_votes WHERE suggestion_id = ? AND user_id = ?"
+      ).bind(suggestionId, user.id).first<{ suggestion_id: number }>();
+      if (vote) {
+        await env.DB.prepare("DELETE FROM suggestion_votes WHERE suggestion_id = ? AND user_id = ?")
+          .bind(suggestionId, user.id).run();
+      } else {
+        await env.DB.prepare("INSERT INTO suggestion_votes (suggestion_id, user_id, created_at) VALUES (?, ?, ?)")
+          .bind(suggestionId, user.id, Date.now()).run();
+      }
+      return redirect("/suggestions");
+    }
+
+    if (action === "status") {
+      if (!isOwner(user.roles)) return new Response("Only the owner can update suggestion statuses.", { status: 403 });
+      const idValue = String(form.get("id") || "");
+      const status = String(form.get("status") || "");
+      const allowed = ["Under review", "Planned", "In progress", "Completed", "Declined"];
+      if (!/^[1-9]\d*$/.test(idValue) || !allowed.includes(status)) {
+        return redirect("/suggestions?n=invalid");
+      }
+      await env.DB.prepare("UPDATE suggestions SET status = ?, updated_at = ? WHERE id = ?")
+        .bind(status, Date.now(), Number(idValue)).run();
+      return redirect("/suggestions?n=saved");
+    }
+    return redirect("/suggestions?n=invalid");
+  }
+
+  const n = url.searchParams.get("n");
+  const feedback = n === "created" ? notice("Suggestion posted.")
+    : n === "saved" ? notice("Suggestion status updated.")
+    : n === "slow" ? notice("Please wait 30 seconds before posting another suggestion.", "error")
+    : n === "missing" ? notice("That suggestion could not be found.", "error")
+    : n === "invalid" ? notice("Check the title and details. Titles can be 100 characters; details can be 1,200.", "error")
+    : "";
+  const { results } = await env.DB.prepare(
+    "SELECT s.id, s.user_id, s.author, s.title, s.body, s.status, s.created_at, s.updated_at, (SELECT COUNT(*) FROM suggestion_votes v WHERE v.suggestion_id = s.id) AS vote_count, EXISTS(SELECT 1 FROM suggestion_votes mine WHERE mine.suggestion_id = s.id AND mine.user_id = ?) AS voted FROM suggestions s ORDER BY vote_count DESC, s.created_at DESC LIMIT 100"
+  ).bind(user.id).all<{
+    id: number; user_id: string; author: string; title: string; body: string;
+    status: string; created_at: number; updated_at: number; vote_count: number; voted: number;
+  }>();
+
+  const formHtml = `<h3 class="role-directory">Post an idea</h3>
+<form method="post" action="/suggestions" class="update-form suggestion-form">
+<input type="hidden" name="action" value="create">
+<label>Idea title <input name="title" type="text" maxlength="100" placeholder="What should we add?" required></label>
+<label>Explain your idea <textarea name="body" rows="4" maxlength="1200" placeholder="How would this improve OnKindle?" required></textarea></label>
+<p class="hint">Keep it clear and helpful. One new suggestion every 30 seconds.</p>
+<button type="submit">Post suggestion</button>
+</form>`;
+  const entries = results.map((entry) => {
+    const voted = Number(entry.voted) === 1;
+    const statusForm = isOwner(user.roles)
+      ? `<form method="post" action="/suggestions" class="suggestion-status">
+<input type="hidden" name="action" value="status"><input type="hidden" name="id" value="${entry.id}">
+<label>Status <select name="status">
+${["Under review", "Planned", "In progress", "Completed", "Declined"].map((status) => `<option value="${status}"${entry.status === status ? " selected" : ""}>${status}</option>`).join("")}
+</select></label><button type="submit">Save</button></form>`
+      : "";
+    return `<li class="suggestion-entry">
+<article>
+<h3>${escapeHtml(entry.title)}</h3>
+<p class="suggestion-body">${escapeHtml(entry.body)}</p>
+<p class="hint">By <a href="/u/${encodeURIComponent(entry.author)}">${escapeHtml(entry.author)}</a> · ${escapeHtml(updateDate(entry.created_at))}</p>
+<p class="suggestion-status-label">Status: <strong>${escapeHtml(entry.status)}</strong></p>
+<form method="post" action="/suggestions" class="suggestion-vote">
+<input type="hidden" name="action" value="vote"><input type="hidden" name="id" value="${entry.id}">
+<button type="submit" class="suggestion-vote-button"${voted ? ' aria-pressed="true"' : ' aria-pressed="false"'}>${voted ? "Remove vote" : "Vote"} · ${entry.vote_count}</button>
+</form>
+${statusForm}
+</article>
+</li>`;
+  }).join("");
+  const html = el("p", 'class="hint"', el("a", 'href="/"', "Back to chat") + " · " + el("a", 'href="/updates"', "Site updates")) +
+    el("h2", "", "Community suggestions") +
+    el("p", 'class="lede"', "Share ideas for OnKindle and vote for the ones you want to see.") +
+    feedback + formHtml +
+    (entries ? `<ul class="suggestion-list">${entries}</ul>` : '<p class="hint">No suggestions yet. Be the first to post an idea!</p>');
+  return page("Suggestions · onkindle", html);
 }
 if (path === "/updates") {
 if (req.method !== "GET" && req.method !== "POST") {
