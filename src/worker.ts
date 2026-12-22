@@ -1599,7 +1599,8 @@ return page("Site updates · onkindle", html);
           el("h2", "", `DM Chat with ${escapeHtml(partner.username)}`) +
           `<div id="dm-scroll" class="dm-scroll">
             <ul id="dm-messages" class="dm-messages">${msgListHtml}</ul>
-          </div>` +
+          </div>
+          <p id="dm-typing" class="dm-typing" aria-live="polite"></p>` +
           `<form id="dm-form" method="post" action="${partnerUrl}" class="dm-composer">
             <input type="hidden" name="action" value="send-dm">
             <input type="hidden" name="to" value="${escapeHtml(partner.username)}">
@@ -1612,6 +1613,8 @@ return page("Site updates · onkindle", html);
             var list = document.getElementById('dm-messages');
             var form = document.getElementById('dm-form');
             var input = document.getElementById('dm-body');
+            var typing = document.getElementById('dm-typing');
+            var lastTyping = 0;
             if (box) box.scrollTop = box.scrollHeight;
 
             function esc(s) {
@@ -1631,15 +1634,36 @@ return page("Site updates · onkindle", html);
                   var out = '';
                   for (var i = 0; i < data.messages.length; i++) {
                     var m = data.messages[i];
-                    out += '<li class="dm-bubble-row ' + (m.sender === '${user.username}' ? 'dm-outgoing' : 'dm-incoming') + '" data-id="' + m.id + '"><div class="dm-bubble"><div class="dm-bubble-meta"><a href="/u/' + encodeURIComponent(m.sender) + '">' + esc(m.sender) + '</a><time>' + esc(m.when) + '</time></div><div class="dm-bubble-text">' + esc(m.body) + '</div></div></li>';
+                    var reacts = (m.reactions || []).map(function(r) { return '<span class="dm-reaction" title="' + esc(r.username) + '">' + esc(r.emoji) + '</span>'; }).join('');
+                    out += '<li class="dm-bubble-row ' + (m.sender === '${user.username}' ? 'dm-outgoing' : 'dm-incoming') + '" data-id="' + m.id + '"><div class="dm-bubble"><div class="dm-bubble-meta"><a href="/u/' + encodeURIComponent(m.sender) + '">' + esc(m.sender) + '</a><time>' + esc(m.when) + '</time></div><div class="dm-bubble-text">' + esc(m.body) + '</div><div class="dm-reaction-bar">' + ['👍','❤️','😂','😭','🔥'].map(function(e) { return '<button type="button" class="dm-react" data-message="' + m.id + '" data-emoji="' + e + '">' + e + '</button>'; }).join('') + '</div><div class="dm-reactions">' + reacts + '</div></div></li>';
                   }
                   list.innerHTML = out;
+                  if (typing) typing.textContent = data.typing ? '${partner.username} is typing…' : '';
                   if (box && wasBottom) box.scrollTop = box.scrollHeight;
                 } catch (e) {}
               };
               xhr.send();
             }
 
+            if (input) input.addEventListener('input', function() {
+              if (!input.value.trim() || Date.now() - lastTyping < 1800) return;
+              lastTyping = Date.now();
+              var tx = new XMLHttpRequest();
+              tx.open('POST', '${partnerUrl}', true);
+              tx.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+              tx.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+              tx.send('action=typing&to=' + encodeURIComponent('${partner.username}'));
+            });
+            if (list) list.addEventListener('click', function(e) {
+              var button = e.target.closest('.dm-react');
+              if (!button) return;
+              var rx = new XMLHttpRequest();
+              rx.open('POST', '${partnerUrl}', true);
+              rx.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+              rx.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+              rx.onreadystatechange = function() { if (rx.readyState === 4) poll(); };
+              rx.send('action=react-dm&to=' + encodeURIComponent('${partner.username}') + '&message_id=' + encodeURIComponent(button.getAttribute('data-message')) + '&emoji=' + encodeURIComponent(button.getAttribute('data-emoji')));
+            });
             if (form) {
               form.addEventListener('submit', function(e) {
                 e.preventDefault();
