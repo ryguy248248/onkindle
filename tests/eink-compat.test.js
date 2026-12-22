@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { Script } from "node:vm";
 
 const read = (path) => readFile(new URL("../" + path, import.meta.url), "utf8");
 
@@ -40,4 +41,11 @@ test("profile editor supports keyboard and touch interaction", async () => {
   assert.match(script, /ontouchmove\s*=/);
   assert.match(script, /ontouchend\s*=/);
   assert.match(script, /onmousedown\s*=/);
+});
+
+test("browser scripts parse as JavaScript", async () => {
+  for (const path of ["public/chat.js", "public/profile.js", "public/eink-life.js"]) {
+    const source = await read(path);
+    assert.doesNotThrow(() => new Script(source, { filename: path }), path + " should parse");
+  }
 });
