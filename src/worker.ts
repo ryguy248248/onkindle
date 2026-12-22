@@ -302,6 +302,31 @@ export default {
       await recordUserIp(env, user.id, clientIp);
     }
 
+    if (path === "/notifications") {
+      if (!user) return redirect("/?n=forbidden");
+      if (req.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET" } });
+      const [unread, replies, guestbook, updates] = await Promise.all([
+        env.DB.prepare("SELECT sender_name, COUNT(*) AS count, MAX(created_at) AS latest FROM direct_messages WHERE recipient_id = ? AND is_read = 0 GROUP BY sender_id, sender_name ORDER BY latest DESC").bind(user.id).all<{ sender_name: string; count: number; latest: number }>(),
+        env.DB.prepare("SELECT c.author, c.body, c.created_at, p.title FROM neighborhood_comments c JOIN neighborhood_posts p ON p.id = c.post_id WHERE p.user_id = ? AND c.user_id != ? ORDER BY c.created_at DESC LIMIT 15").bind(user.id, user.id).all<{ author: string; body: string; created_at: number; title: string }>(),
+        env.DB.prepare("SELECT author_name, body, created_at FROM profile_guestbook WHERE profile_user_id = ? AND author_id != ? ORDER BY created_at DESC LIMIT 15").bind(user.id, user.id).all<{ author_name: string; body: string; created_at: number }>(),
+        env.DB.prepare("SELECT id, title, body, created_at FROM updates ORDER BY created_at DESC, id DESC LIMIT 5").all<{ id: number; title: string; body: string; created_at: number }>(),
+      ]);
+      const unreadCount = unread.results.reduce((sum, item) => sum + item.count, 0);
+      const activity: Array<{ when: number; html: string }> = [];
+      for (const item of unread.results) activity.push({ when: item.latest, html: '<li><strong>New message from <a href="/mail?with=' + encodeURIComponent(item.sender_name) + '">' + escapeHtml(item.sender_name) + '</a></strong> <span class="role-badge">' + item.count + ' unread</span><p class="hint">Open the conversation to read it.</p></li>' });
+      for (const item of replies.results) activity.push({ when: item.created_at, html: '<li><strong><a href="/u/' + encodeURIComponent(item.author) + '">' + escapeHtml(item.author) + '</a> replied to your neighborhood post</strong><p>' + escapeHtml(item.body.slice(0, 180)) + '</p><span class="hint">' + escapeHtml(item.title) + ' · ' + escapeHtml(updateDate(item.created_at)) + '</span></li>' });
+      for (const item of guestbook.results) activity.push({ when: item.created_at, html: '<li><strong><a href="/u/' + encodeURIComponent(item.author_name) + '">' + escapeHtml(item.author_name) + '</a> left you a profile note</strong><p>' + escapeHtml(item.body.slice(0, 180)) + '</p><span class="hint">' + escapeHtml(updateDate(item.created_at)) + '</span></li>' });
+      for (const item of updates.results) activity.push({ when: item.created_at, html: '<li><strong>Site update: <a href="/updates">' + escapeHtml(item.title) + '</a></strong><p>' + escapeHtml(item.body.slice(0, 180)) + '</p><span class="hint">' + escapeHtml(updateDate(item.created_at)) + '</span></li>' });
+      activity.sort((a, b) => b.when - a.when);
+      const activityHtml = activity.length ? '<ul class="update-list">' + activity.slice(0, 30).map((item) => item.html).join("") + '</ul>' : '<p class="hint">You are all caught up. New messages and activity will show up here.</p>';
+      const html =
+        el("p", 'class="hint"', '<a href="/">Back to dashboard</a> · <a href="/mail">Direct messages</a> · <a href="/neighborhood">Neighborhood</a>') +
+        el("h2", "", "Notifications") +
+        el("p", 'class="lede"', unreadCount ? "You have " + unreadCount + " unread direct message" + (unreadCount === 1 ? "." : "s.") : "You have no unread direct messages.") +
+        el("h3", 'class="role-directory"', "Recent activity") + activityHtml;
+      return page("Notifications · onkindle", html);
+    }
+
     if (path === "/" || path === "/home") {
       if (!user) return loginPage(url);
       const [updates, suggestions] = await Promise.all([
@@ -318,7 +343,7 @@ export default {
       const homeHtml = el("main", 'class="home-page"',
         el("header", 'class="home-topbar"',
           el("div", "", el("p", 'class="home-eyebrow"', "WELCOME BACK") + el("h2", "", "Hey, " + escapeHtml(user.username))) +
-          el("div", 'class="home-account"', el("a", 'href="/profile"', "Profile") + " · " + el("form", 'method="post" action="/auth/logout" class="inline"', el("button", 'type="submit" class="link"', "Log out")) + (roleBadges ? " " + roleBadges : ""))
+          el("div", 'class="home-account"', el("a", 'href="/profile"', "Profile") + " · " + el("a", 'href="/notifications"', "Notifications") + " · " + el("form", 'method="post" action="/auth/logout" class="inline"', el("button", 'type="submit" class="link"', "Log out")) + (roleBadges ? " " + roleBadges : ""))
         ) +
         '<section class="home-theme-settings" aria-label="Dashboard theme"><label for="home-theme">Dashboard theme</label><select id="home-theme"><option value="classic">Classic</option><option value="midnight">Midnight</option><option value="ocean">Ocean</option><option value="forest">Forest</option><option value="sunset">Sunset</option><option value="minimal">Minimal</option></select><span id="home-theme-status" class="hint" role="status">Saved on this device</span></section>' +
         el("section", 'class="home-feed-grid"',
@@ -405,7 +430,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
               el("form", 'method="post" action="/auth/logout" class="inline"', el("button", 'type="submit" class="link"', "Log out"))
             ) +
-            el("p", 'class="chat-links"', el("a", 'href="/home"', "Home") + " · " + el("a", 'href="/mail"', mailLabel) + " · " + el("a", 'href="/members"', "Members") + " · " + el("a", 'href="/neighborhood"', "Neighborhood") + " · " + el("a", 'href="/eink-life.html"', "Life Sim") + " · " + el("a", 'href="/tic-tac-toe.html"', "Tic Tac Toe") + " · " + el("a", 'href="/cookies"', "Cookies") + " · " + el("a", 'href="/updates"', "Site updates") + " · " + el("a", 'href="/suggestions"', "Suggestions") + " · " + el("a", 'href="/report"', "Report") + (modLink ? " · " + modLink : "")) +
+            el("p", 'class="chat-links"', el("a", 'href="/home"', "Home") + " · " + el("a", 'href="/notifications"', "Notifications") + " · " + el("a", 'href="/mail"', mailLabel) + " · " + el("a", 'href="/members"', "Members") + " · " + el("a", 'href="/neighborhood"', "Neighborhood") + " · " + el("a", 'href="/eink-life.html"', "Life Sim") + " · " + el("a", 'href="/tic-tac-toe.html"', "Tic Tac Toe") + " · " + el("a", 'href="/cookies"', "Cookies") + " · " + el("a", 'href="/updates"', "Site updates") + " · " + el("a", 'href="/suggestions"', "Suggestions") + " · " + el("a", 'href="/report"', "Report") + (modLink ? " · " + modLink : "")) +
             el("details", 'class="chat-message-settings"',
             el("summary", "", "Customize my message style") +
             el("form", 'method="post" action="/api/chat-appearance"',
