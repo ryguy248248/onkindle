@@ -302,7 +302,7 @@ export default {
       await recordUserIp(env, user.id, clientIp);
     }
 
-    if (path === "/home") {
+    if (path === "/" || path === "/home") {
       if (!user) return loginPage(url);
       const [updates, suggestions] = await Promise.all([
         env.DB.prepare("SELECT id, title, body, created_at, updated_at FROM updates ORDER BY created_at DESC, id DESC LIMIT 3").all<UpdateRow>(),
@@ -333,7 +333,7 @@ export default {
         el("section", 'class="home-section"',
           el("h2", "", "Jump back in") +
           el("div", 'class="home-action-grid"',
-            el("a", 'class="home-action home-action-primary" href="/"', el("span", 'class="home-action-icon"', "↗") + el("strong", "", "Global chat") + el("span", "", "Talk with everyone")) +
+            el("a", 'class="home-action home-action-primary" href="/chat"', el("span", 'class="home-action-icon"', "↗") + el("strong", "", "Global chat") + el("span", "", "Talk with everyone")) +
             el("a", 'class="home-action" href="/neighborhood"', el("span", 'class="home-action-icon"', "⌂") + el("strong", "", "Neighborhood") + el("span", "", "Posts and conversations"))
           )
         ) +
@@ -353,7 +353,7 @@ export default {
       return page("Home · onkindle", homeHtml, "", "home-wrap");
     }
 
-    if (path === "/") {
+    if (path === "/chat") {
       if (!user) return loginPage(url);
       const [recent, profileRow] = await Promise.all([
         recentMessages(env),
@@ -403,7 +403,7 @@ export default {
           noticeFor(url) +     bannerHtml +
 
           el("div", 'class="chat-livebar"',
-            el("p", 'class="status" id="status"', "Oldest messages at the top. New messages appear at the bottom. " + el("a", 'href="/"', "Refresh")) +
+            el("p", 'class="status" id="status"', "Oldest messages at the top. New messages appear at the bottom. " + el("a", 'href="/chat"', "Refresh")) +
             el("p", 'class="status online-counter"', "Online now: " + el("span", 'id="online-count"', "…"))
           ) +
           el("div", 'class="chat-scroll" id="chat-scroll"',
