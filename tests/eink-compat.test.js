@@ -59,3 +59,19 @@ test("life simulator formats currency with thousands separators", async () => {
   assert.equal(formatMoney(1234567), "1,234,567");
   assert.equal(formatMoney(42), "42");
 });
+
+
+test("community suggestions have a chat navigation link and voting routes", async () => {
+  const worker = await read("src/worker.ts");
+  const css = await read("public/style.css");
+  const migration = await read("migrations/0005_suggestions.sql");
+  assert.match(worker, /href="\\/suggestions"[^>]*>Suggestions/);
+  assert.match(worker, /path === "\\/suggestions"/);
+  assert.match(worker, /INSERT INTO suggestion_votes/);
+  assert.match(worker, /DELETE FROM suggestion_votes/);
+  assert.match(worker, /Only the owner can update suggestion statuses/);
+  assert.match(css, /\\.suggestion-list/);
+  assert.match(css, /@media \\(max-width: 480px\\)/);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS suggestions/);
+  assert.match(migration, /PRIMARY KEY \\(suggestion_id, user_id\\)/);
+});
