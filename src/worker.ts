@@ -1036,7 +1036,7 @@ return page("Site updates · onkindle", html);
           <button id="ck-bake-btn" type="submit" style="width:100%; padding:18px; font-size:20px; font-weight:bold; border:3px solid #000;">Bake +${perClick} Cookie${perClick === 1 ? "" : "s"}</button>
         </form>` +
         `<h3 class="role-directory">Upgrades</h3>` +
-        `<div style="display:flex; flex-direction:column; gap:8px; margin-bottom:20px;">
+        `<div style="display:block; margin-bottom:20px;">
           <form method="post" action="/cookies" class="ck-form">
             <input type="hidden" name="action" value="buy-click">
             <button id="ck-up-click" type="submit" class="secondary" style="width:100%; padding:10px;">Upgrade Oven (+1/click) — Cost: ${clickCost.toLocaleString()} cookies</button>
