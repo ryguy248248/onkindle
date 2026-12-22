@@ -305,11 +305,28 @@ export default {
     if (path === "/notifications") {
       if (!user) return redirect("/?n=forbidden");
       if (req.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET" } });
+      const prefs = await env.DB.prepare("SELECT dms, neighborhood, guestbook, updates FROM notification_preferences WHERE user_id = ?")
+        .bind(user.id)
+        .first<{ dms: number; neighborhood: number; guestbook: number; updates: number }>();
+      const enabled = {
+        dms: prefs?.dms !== 0,
+        neighborhood: prefs?.neighborhood !== 0,
+        guestbook: prefs?.guestbook !== 0,
+        updates: prefs?.updates !== 0,
+      };
       const [unread, replies, guestbook, updates] = await Promise.all([
-        env.DB.prepare("SELECT sender_name, COUNT(*) AS count, MAX(created_at) AS latest FROM direct_messages WHERE recipient_id = ? AND is_read = 0 GROUP BY sender_id, sender_name ORDER BY latest DESC").bind(user.id).all<{ sender_name: string; count: number; latest: number }>(),
-        env.DB.prepare("SELECT c.author, c.body, c.created_at, p.title FROM neighborhood_comments c JOIN neighborhood_posts p ON p.id = c.post_id WHERE p.user_id = ? AND c.user_id != ? ORDER BY c.created_at DESC LIMIT 15").bind(user.id, user.id).all<{ author: string; body: string; created_at: number; title: string }>(),
-        env.DB.prepare("SELECT author_name, body, created_at FROM profile_guestbook WHERE profile_user_id = ? AND author_id != ? ORDER BY created_at DESC LIMIT 15").bind(user.id, user.id).all<{ author_name: string; body: string; created_at: number }>(),
-        env.DB.prepare("SELECT id, title, body, created_at FROM updates ORDER BY created_at DESC, id DESC LIMIT 5").all<{ id: number; title: string; body: string; created_at: number }>(),
+        enabled.dms
+          ? env.DB.prepare("SELECT sender_name, COUNT(*) AS count, MAX(created_at) AS latest FROM direct_messages WHERE recipient_id = ? AND is_read = 0 GROUP BY sender_id, sender_name ORDER BY latest DESC").bind(user.id).all<{ sender_name: string; count: number; latest: number }>()
+          : Promise.resolve({ results: [] as Array<{ sender_name: string; count: number; latest: number }> }),
+        enabled.neighborhood
+          ? env.DB.prepare("SELECT c.author, c.body, c.created_at, p.title FROM neighborhood_comments c JOIN neighborhood_posts p ON p.id = c.post_id WHERE p.user_id = ? AND c.user_id != ? ORDER BY c.created_at DESC LIMIT 15").bind(user.id, user.id).all<{ author: string; body: string; created_at: number; title: string }>()
+          : Promise.resolve({ results: [] as Array<{ author: string; body: string; created_at: number; title: string }> }),
+        enabled.guestbook
+          ? env.DB.prepare("SELECT author_name, body, created_at FROM profile_guestbook WHERE profile_user_id = ? AND author_id != ? ORDER BY created_at DESC LIMIT 15").bind(user.id, user.id).all<{ author_name: string; body: string; created_at: number }>()
+          : Promise.resolve({ results: [] as Array<{ author_name: string; body: string; created_at: number }> }),
+        enabled.updates
+          ? env.DB.prepare("SELECT id, title, body, created_at FROM updates ORDER BY created_at DESC, id DESC LIMIT 5").all<{ id: number; title: string; body: string; created_at: number }>()
+          : Promise.resolve({ results: [] as Array<{ id: number; title: string; body: string; created_at: number }> }),
       ]);
       const unreadCount = unread.results.reduce((sum, item) => sum + item.count, 0);
       const activity: Array<{ when: number; html: string }> = [];
@@ -319,10 +336,20 @@ export default {
       for (const item of updates.results) activity.push({ when: item.created_at, html: '<li><strong>Site update: <a href="/updates">' + escapeHtml(item.title) + '</a></strong><p>' + escapeHtml(item.body.slice(0, 180)) + '</p><span class="hint">' + escapeHtml(updateDate(item.created_at)) + '</span></li>' });
       activity.sort((a, b) => b.when - a.when);
       const activityHtml = activity.length ? '<ul class="update-list">' + activity.slice(0, 30).map((item) => item.html).join("") + '</ul>' : '<p class="hint">You are all caught up. New messages and activity will show up here.</p>';
+      const disabledLabels = [
+        !enabled.dms ? "direct messages" : "",
+        !enabled.neighborhood ? "neighborhood replies" : "",
+        !enabled.guestbook ? "guestbook notes" : "",
+        !enabled.updates ? "site updates" : "",
+      ].filter(Boolean);
+      const settingsHint = disabledLabels.length
+        ? '<p class="hint">Hidden by your preferences: ' + escapeHtml(disabledLabels.join(", ")) + '. Change these on your profile.</p>'
+        : "";
       const html =
-        el("p", 'class="hint"', '<a href="/">Back to dashboard</a> · <a href="/mail">Direct messages</a> · <a href="/neighborhood">Neighborhood</a>') +
+        el("p", 'class="hint"', '<a href="/">Back to dashboard</a> · <a href="/mail">Direct messages</a> · <a href="/neighborhood">Neighborhood</a> · <a href="/profile">Notification settings</a>') +
         el("h2", "", "Notifications") +
         el("p", 'class="lede"', unreadCount ? "You have " + unreadCount + " unread direct message" + (unreadCount === 1 ? "." : "s.") : "You have no unread direct messages.") +
+        settingsHint +
         el("h3", 'class="role-directory"', "Recent activity") + activityHtml;
       return page("Notifications · onkindle", html);
     }
@@ -1331,21 +1358,25 @@ return page("Site updates · onkindle", html);
           const reading = String(form.get("reading") || "").trim().slice(0, 120);
           const status = String(form.get("status") || "").trim().slice(0, 100);
           const favQuote = String(form.get("fav_quote") || "").trim().slice(0, 200);
+          const accent = ["classic","ocean","forest","sunset","midnight"].includes(String(form.get("accent") || "")) ? String(form.get("accent")) : "classic";
+          const banner = String(form.get("banner") || "").trim().slice(0, 100);
 
           await env.DB.prepare(
-            `INSERT INTO user_profiles (user_id, bio, reading, status, fav_quote, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?)
-             ON CONFLICT(user_id) DO UPDATE SET
-               bio = excluded.bio,
-               reading = excluded.reading,
-               status = excluded.status,
-               fav_quote = excluded.fav_quote,
-               updated_at = excluded.updated_at`
+            `INSERT INTO user_profiles (user_id, bio, reading, status, fav_quote, profile_accent, profile_banner, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(user_id) DO UPDATE SET bio=excluded.bio, reading=excluded.reading, status=excluded.status, fav_quote=excluded.fav_quote, profile_accent=excluded.profile_accent, profile_banner=excluded.profile_banner, updated_at=excluded.updated_at`
           )
-            .bind(user.id, bio, reading, status, favQuote, Date.now())
+            .bind(user.id, bio, reading, status, favQuote, accent, banner, Date.now())
             .run();
 
           return redirect(`${profileUrl}?n=saved`);
+        }
+
+        if (action === "save-notifications") {
+          if (!isOwner) return new Response("Forbidden", {status:403});
+          const enabled = (key: string) => form.get(key) === "on" ? 1 : 0;
+          await env.DB.prepare("INSERT INTO notification_preferences (user_id,dms,neighborhood,guestbook,updates) VALUES (?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET dms=excluded.dms,neighborhood=excluded.neighborhood,guestbook=excluded.guestbook,updates=excluded.updates").bind(user.id,enabled("dms"),enabled("neighborhood"),enabled("guestbook"),enabled("updates")).run();
+          return redirect(profileUrl + "?n=saved");
         }
 
         if (action === "sign-guestbook") {
@@ -1373,10 +1404,12 @@ return page("Site updates · onkindle", html);
       }
 
       const prof = await env.DB.prepare(
-        "SELECT bio, reading, status, fav_quote FROM user_profiles WHERE user_id = ?"
+        "SELECT bio, reading, status, fav_quote, profile_accent, profile_banner FROM user_profiles WHERE user_id = ?"
       )
         .bind(targetUser.id)
-        .first<{ bio: string; reading: string; status: string; fav_quote: string }>();
+        .first<{ bio: string; reading: string; status: string; fav_quote: string; profile_accent: string; profile_banner: string }>();
+
+      const notificationPrefs = isOwner ? await env.DB.prepare("SELECT dms, neighborhood, guestbook, updates FROM notification_preferences WHERE user_id = ?").bind(user.id).first<{dms:number;neighborhood:number;guestbook:number;updates:number}>() : null;
 
       const cookieRow = await env.DB.prepare(
         "SELECT cookies, per_click, per_sec FROM cookie_scores WHERE user_id = ?"
@@ -1418,6 +1451,8 @@ return page("Site updates · onkindle", html);
   <label>Currently Reading <input name="reading" type="text" maxlength="120" value="${escapeHtml(prof?.reading || "")}" placeholder="e.g. Dune by Frank Herbert"></label>
   <label>Bio <textarea name="bio" rows="4" maxlength="500" placeholder="Tell the neighborhood about yourself...">${escapeHtml(prof?.bio || "")}</textarea></label>
   <label>Favorite Quote <input name="fav_quote" type="text" maxlength="200" value="${escapeHtml(prof?.fav_quote || "")}" placeholder="Your favorite line from a book"></label>
+  <label>Profile banner <input name="banner" type="text" maxlength="100" value="${escapeHtml(prof?.profile_banner || "")}" placeholder="Short banner text"></label>
+  <label>Profile accent <select name="accent"><option value="classic" ${(prof?.profile_accent || "classic") === "classic" ? "selected" : ""}>Classic</option><option value="ocean" ${prof?.profile_accent === "ocean" ? "selected" : ""}>Ocean</option><option value="forest" ${prof?.profile_accent === "forest" ? "selected" : ""}>Forest</option><option value="sunset" ${prof?.profile_accent === "sunset" ? "selected" : ""}>Sunset</option><option value="midnight" ${prof?.profile_accent === "midnight" ? "selected" : ""}>Midnight</option></select></label>
   <button type="submit">Save Profile</button>
 </form>`
         : "";
@@ -1448,7 +1483,8 @@ return page("Site updates · onkindle", html);
         el("p", 'class="hint"', '<a href="/">Back to chat</a> · <a href="/members">All Members</a> · <a href="/neighborhood">Neighborhood</a>') +
         el("h2", "", `${escapeHtml(targetUser.username)}'s Profile`) +
         feedback +
-        `<div style="border:2px solid #000; padding:12px; margin:12px 0;">
+        `<div class="user-profile-card profile-accent-${escapeHtml(prof?.profile_accent || "classic")}">
+          ${prof?.profile_banner ? '<p class="profile-banner">' + escapeHtml(prof.profile_banner) + '</p>' : ''}
           <p style="margin:4px 0;"><strong>Status:</strong> ${statusText}</p>
           <p style="margin:4px 0;"><strong>Currently Reading:</strong> ${readingText}</p>
           <p style="margin:4px 0;"><strong>Stats:</strong> ${cookiesTotal} cookies baked · ${postsTotal} neighborhood posts</p>
@@ -1457,6 +1493,7 @@ return page("Site updates · onkindle", html);
           ${quoteText}
         </div>` +
         editSection +
+        (isOwner ? `<h3 class="role-directory">Notification Preferences</h3><form method="post" action="${profileUrl}" class="update-form"><input type="hidden" name="action" value="save-notifications"><label><input type="checkbox" name="dms" ${notificationPrefs?.dms !== 0 ? "checked" : ""}> Direct messages</label><label><input type="checkbox" name="neighborhood" ${notificationPrefs?.neighborhood !== 0 ? "checked" : ""}> Neighborhood replies</label><label><input type="checkbox" name="guestbook" ${notificationPrefs?.guestbook !== 0 ? "checked" : ""}> Guestbook notes</label><label><input type="checkbox" name="updates" ${notificationPrefs?.updates !== 0 ? "checked" : ""}> Site updates</label><button type="submit">Save notification preferences</button></form>` : "") +
         `<h3 class="role-directory">${escapeHtml(targetUser.username)}'s Guestbook</h3>` +
         signForm +
         wallHtml;
@@ -1484,6 +1521,15 @@ return page("Site updates · onkindle", html);
         const form = await req.formData();
         const action = String(form.get("action") || "");
 
+        if (action === "pin-chat" || action === "unpin-chat") {
+          const targetName = String(form.get("to") || "").trim();
+          const target = await env.DB.prepare("SELECT id FROM users WHERE lower(username) = lower(?)").bind(targetName).first<{id:string}>();
+          if (!target || target.id === user.id) return redirect("/mail?n=invalid");
+          if (action === "pin-chat") await env.DB.prepare("INSERT INTO dm_pins (user_id, partner_id, created_at) VALUES (?,?,?) ON CONFLICT(user_id,partner_id) DO NOTHING").bind(user.id,target.id,Date.now()).run();
+          else await env.DB.prepare("DELETE FROM dm_pins WHERE user_id = ? AND partner_id = ?").bind(user.id,target.id).run();
+          return redirect("/mail");
+        }
+
         if (action === "open-chat") {
           const targetName = String(form.get("to") || "").trim();
           if (!targetName) return redirect("/mail?n=invalid");
@@ -1494,6 +1540,25 @@ return page("Site updates · onkindle", html);
             .first<{ id: string; username: string }>();
           if (!target) return redirect("/mail?n=notfound");
           return redirect(`/mail?with=${encodeURIComponent(target.username)}`);
+        }
+
+        if (action === "typing" || action === "react-dm") {
+          const targetName = String(form.get("to") || withParam).trim();
+          const target = await env.DB.prepare("SELECT id FROM users WHERE lower(username) = lower(?)").bind(targetName).first<{id:string}>();
+          if (!target || target.id === user.id) return Response.json({ok:false},{status:400});
+          if (action === "typing") {
+            await env.DB.prepare("INSERT INTO dm_typing (user_id, partner_id, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id, partner_id) DO UPDATE SET updated_at = excluded.updated_at").bind(user.id,target.id,Date.now()).run();
+            return Response.json({ok:true});
+          }
+          const messageId = Number(form.get("message_id") || 0);
+          const emoji = String(form.get("emoji") || "");
+          if (!Number.isSafeInteger(messageId) || messageId < 1 || !["👍","❤️","😂","😭","🔥"].includes(emoji)) return Response.json({ok:false},{status:400});
+          const message = await env.DB.prepare("SELECT id FROM direct_messages WHERE id = ? AND ((sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?))").bind(messageId,user.id,target.id,target.id,user.id).first<{id:number}>();
+          if (!message) return Response.json({ok:false},{status:404});
+          const existing = await env.DB.prepare("SELECT emoji FROM dm_reactions WHERE message_id = ? AND user_id = ?").bind(messageId,user.id).first<{emoji:string}>();
+          if (existing?.emoji === emoji) await env.DB.prepare("DELETE FROM dm_reactions WHERE message_id = ? AND user_id = ?").bind(messageId,user.id).run();
+          else await env.DB.prepare("INSERT INTO dm_reactions (message_id,user_id,emoji,created_at) VALUES (?,?,?,?) ON CONFLICT(message_id,user_id) DO UPDATE SET emoji=excluded.emoji,created_at=excluded.created_at").bind(messageId,user.id,emoji,Date.now()).run();
+          return Response.json({ok:true});
         }
 
         if (action === "send-dm") {
@@ -1556,23 +1621,19 @@ return page("Site updates · onkindle", html);
           .all<{ id: number; sender_name: string; body: string; created_at: number }>();
 
         const ordered = thread.reverse();
-
+        const { results: reactionRows } = await env.DB.prepare("SELECT r.message_id, r.emoji, r.user_id, u.username FROM dm_reactions r JOIN users u ON u.id = r.user_id JOIN direct_messages d ON d.id = r.message_id WHERE (d.sender_id = ? AND d.recipient_id = ?) OR (d.sender_id = ? AND d.recipient_id = ?)").bind(user.id, partner.id, partner.id, user.id).all<{message_id:number;emoji:string;user_id:string;username:string}>();
+        const reactionsByMessage = new Map<number, Array<{emoji:string;username:string;mine:boolean}>>();
+        for (const reaction of reactionRows) { const list = reactionsByMessage.get(reaction.message_id) || []; list.push({emoji:reaction.emoji,username:reaction.username,mine:reaction.user_id===user.id}); reactionsByMessage.set(reaction.message_id,list); }
+        const { results: typingRows } = await env.DB.prepare("SELECT user_id FROM dm_typing WHERE user_id = ? AND partner_id = ? AND updated_at > ?").bind(partner.id,user.id,Date.now()-7000).all<{user_id:string}>();
         if (url.searchParams.get("json") === "1") {
-          return Response.json({
-            messages: ordered.map((m) => ({
-              id: m.id,
-              sender: m.sender_name,
-              body: m.body,
-              when: updateDate(m.created_at),
-            })),
-          });
+          return Response.json({messages:ordered.map((m)=>({id:m.id,sender:m.sender_name,body:m.body,when:updateDate(m.created_at),reactions:reactionsByMessage.get(m.id)||[]})),typing:typingRows.length>0},{headers:{"cache-control":"no-store"}});
         }
 
         const msgListHtml = ordered.length
           ? ordered
               .map(
                 (m) =>
-                  `<li class="dm-bubble-row ${m.sender_name === user.username ? "dm-outgoing" : "dm-incoming"}" data-id="${m.id}"><div class="dm-bubble"><div class="dm-bubble-meta"><a href="/u/${encodeURIComponent(m.sender_name)}">${escapeHtml(m.sender_name)}</a><time>${escapeHtml(updateDate(m.created_at))}</time></div><div class="dm-bubble-text">${escapeHtml(m.body)}</div></div></li>`
+                  `<li class="dm-bubble-row ${m.sender_name === user.username ? "dm-outgoing" : "dm-incoming"}" data-id="${m.id}"><div class="dm-bubble"><div class="dm-bubble-meta"><a href="/u/${encodeURIComponent(m.sender_name)}">${escapeHtml(m.sender_name)}</a><time>${escapeHtml(updateDate(m.created_at))}</time></div><div class="dm-bubble-text">${escapeHtml(m.body)}</div><div class="dm-reaction-bar">${["👍","❤️","😂","😭","🔥"].map((emoji) => '<button type="button" class="dm-react" data-message="' + m.id + '" data-emoji="' + emoji + '">' + emoji + '</button>').join("")}</div><div class="dm-reactions">${(reactionsByMessage.get(m.id)||[]).map((x)=>'<span class="dm-reaction" title="'+escapeHtml(x.username)+'">'+x.emoji+'</span>').join("")}</div></div></li>`
               )
               .join("")
           : '<li class="empty" id="dm-empty">No messages yet. Say hi!</li>';
@@ -1584,7 +1645,8 @@ return page("Site updates · onkindle", html);
           el("h2", "", `DM Chat with ${escapeHtml(partner.username)}`) +
           `<div id="dm-scroll" class="dm-scroll">
             <ul id="dm-messages" class="dm-messages">${msgListHtml}</ul>
-          </div>` +
+          </div>
+          <p id="dm-typing" class="dm-typing" aria-live="polite"></p>` +
           `<form id="dm-form" method="post" action="${partnerUrl}" class="dm-composer">
             <input type="hidden" name="action" value="send-dm">
             <input type="hidden" name="to" value="${escapeHtml(partner.username)}">
@@ -1597,6 +1659,8 @@ return page("Site updates · onkindle", html);
             var list = document.getElementById('dm-messages');
             var form = document.getElementById('dm-form');
             var input = document.getElementById('dm-body');
+            var typing = document.getElementById('dm-typing');
+            var lastTyping = 0;
             if (box) box.scrollTop = box.scrollHeight;
 
             function esc(s) {
@@ -1616,15 +1680,36 @@ return page("Site updates · onkindle", html);
                   var out = '';
                   for (var i = 0; i < data.messages.length; i++) {
                     var m = data.messages[i];
-                    out += '<li class="dm-bubble-row ' + (m.sender === '${user.username}' ? 'dm-outgoing' : 'dm-incoming') + '" data-id="' + m.id + '"><div class="dm-bubble"><div class="dm-bubble-meta"><a href="/u/' + encodeURIComponent(m.sender) + '">' + esc(m.sender) + '</a><time>' + esc(m.when) + '</time></div><div class="dm-bubble-text">' + esc(m.body) + '</div></div></li>';
+                    var reacts = (m.reactions || []).map(function(r) { return '<span class="dm-reaction" title="' + esc(r.username) + '">' + esc(r.emoji) + '</span>'; }).join('');
+                    out += '<li class="dm-bubble-row ' + (m.sender === '${user.username}' ? 'dm-outgoing' : 'dm-incoming') + '" data-id="' + m.id + '"><div class="dm-bubble"><div class="dm-bubble-meta"><a href="/u/' + encodeURIComponent(m.sender) + '">' + esc(m.sender) + '</a><time>' + esc(m.when) + '</time></div><div class="dm-bubble-text">' + esc(m.body) + '</div><div class="dm-reaction-bar">' + ['👍','❤️','😂','😭','🔥'].map(function(e) { return '<button type="button" class="dm-react" data-message="' + m.id + '" data-emoji="' + e + '">' + e + '</button>'; }).join('') + '</div><div class="dm-reactions">' + reacts + '</div></div></li>';
                   }
                   list.innerHTML = out;
+                  if (typing) typing.textContent = data.typing ? '${partner.username} is typing…' : '';
                   if (box && wasBottom) box.scrollTop = box.scrollHeight;
                 } catch (e) {}
               };
               xhr.send();
             }
 
+            if (input) input.addEventListener('input', function() {
+              if (!input.value.trim() || Date.now() - lastTyping < 1800) return;
+              lastTyping = Date.now();
+              var tx = new XMLHttpRequest();
+              tx.open('POST', '${partnerUrl}', true);
+              tx.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+              tx.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+              tx.send('action=typing&to=' + encodeURIComponent('${partner.username}'));
+            });
+            if (list) list.addEventListener('click', function(e) {
+              var button = e.target.closest('.dm-react');
+              if (!button) return;
+              var rx = new XMLHttpRequest();
+              rx.open('POST', '${partnerUrl}', true);
+              rx.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+              rx.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+              rx.onreadystatechange = function() { if (rx.readyState === 4) poll(); };
+              rx.send('action=react-dm&to=' + encodeURIComponent('${partner.username}') + '&message_id=' + encodeURIComponent(button.getAttribute('data-message')) + '&emoji=' + encodeURIComponent(button.getAttribute('data-emoji')));
+            });
             if (form) {
               form.addEventListener('submit', function(e) {
                 e.preventDefault();
@@ -1649,6 +1734,8 @@ return page("Site updates · onkindle", html);
         return page(`DM: ${partner.username} · onkindle`, html);
       }
 
+      const { results: pinnedRows } = await env.DB.prepare("SELECT partner_id FROM dm_pins WHERE user_id = ?").bind(user.id).all<{partner_id:string}>();
+      const pinnedIds = new Set(pinnedRows.map((row) => row.partner_id));
       const { results: recentDms } = await env.DB.prepare(
         `SELECT sender_id, sender_name, recipient_id, recipient_name, body, is_read, created_at
          FROM direct_messages
@@ -1683,13 +1770,8 @@ return page("Site updates · onkindle", html);
 
       const convoListHtml = convos.size
         ? `<ul class="update-list">` +
-          Array.from(convos.values())
-            .map(
-              (c) =>
-              `<li><a href="/mail?with=${encodeURIComponent(c.otherName)}"><strong>${escapeHtml(c.otherName)}</strong></a>${c.unread ? ' <span class="role-badge">NEW</span>' : ""} <span class="hint">(${updateDate(c.when)})</span><br><span class="hint">${escapeHtml(c.lastBody.slice(0, 80))}</span></li>`
-            )
-            .join("") +
-          `</ul>`
+          Array.from(convos.entries()).sort((a,b) => Number(pinnedIds.has(b[0]))-Number(pinnedIds.has(a[0])) || b[1].when-a[1].when)
+            .map(([id,c]) => `<li><a href="/mail?with=${encodeURIComponent(c.otherName)}"><strong>${pinnedIds.has(id) ? "📌 " : ""}${escapeHtml(c.otherName)}</strong></a>${c.unread ? ' <span class="role-badge">NEW</span>' : ""} <span class="hint">(${updateDate(c.when)})</span><br><span class="hint">${escapeHtml(c.lastBody.slice(0,80))}</span><form method="post" action="/mail" class="inline"><input type="hidden" name="to" value="${escapeHtml(c.otherName)}"><input type="hidden" name="action" value="${pinnedIds.has(id) ? "unpin-chat" : "pin-chat"}"><button class="link" type="submit">${pinnedIds.has(id) ? "Unpin" : "Pin"}</button></form></li>`).join("") + `</ul>`
         : '<p class="hint">No conversations yet. Type a username above to start chatting!</p>';
 
       const html =
