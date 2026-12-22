@@ -80,7 +80,7 @@
 
       if (li.className.indexOf("has-reply") === -1) {
         li.className = (li.className ? li.className + " " : "") + "has-reply";
-        var authorName = whoEl ? (whoEl.textContent || "").replace(/:$/, "").replace(/^\s+|\s+$/g, "") : "";
+        var authorName = whoEl ? readText(whoEl).replace(/:$/, "").replace(/^\s+|\s+$/g, "") : "";
         var bodyEl = findByClass(li, "body") || li.getElementsByTagName("p")[0] || li;
         var rawText = readText(bodyEl).replace(/^\s+|\s+$/g, "");
         if (authorName && rawText.indexOf(authorName) === 0) {
