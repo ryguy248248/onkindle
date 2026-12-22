@@ -52,9 +52,10 @@ test("browser scripts parse as JavaScript", async () => {
 
 test("life simulator formats currency with thousands separators", async () => {
   const script = await read("public/eink-life.js");
-  const match = script.match(/function formatMoney\\(value\\) \\{[\\s\\S]*?\\n\\}/);
-  assert.ok(match, "formatMoney should exist");
-  const formatMoney = new Function(match[0] + "\\nreturn formatMoney;")();
+  const start = script.indexOf("function formatMoney(value) {");
+  const end = script.indexOf("\n}", start) + 2;
+  assert.ok(start >= 0 && end > 1, "formatMoney should exist");
+  const formatMoney = new Function(script.slice(start, end) + "\nreturn formatMoney;")();
   assert.equal(formatMoney(1234567), "1,234,567");
   assert.equal(formatMoney(42), "42");
 });
