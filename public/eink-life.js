@@ -131,6 +131,11 @@ function resetGame() {
     homeLevel: 0,
     jobLevel: 0,
     trips: 0,
+    friends: 0,
+    partner: "",
+    relationship: 0,
+    committed: false,
+    married: false,
     logs: []
   };
   document.getElementById("log").innerHTML = "";
@@ -281,7 +286,31 @@ function doActivity(type) {
   } else if (type === "shop") {
     if (state.bank < 100) addLog("You need $100 to buy a new outfit.");
     else { state.bank -= 100; state.looks = clamp(state.looks + 10); state.happy = clamp(state.happy + 4); addLog("You bought a new outfit and refreshed your style."); }
-  } else if (type === "social") {\n    if (state.age < 13) addLog("You are still little. You can make friends as you grow up!");\n    else if (state.partner) addLog("You are already getting to know " + state.partner + ".");\n    else { var names = ["Alex", "Jordan", "Taylor", "Morgan", "Casey", "Riley", "Jamie"]; state.partner = names[Math.floor(Math.random() * names.length)]; state.relationship = 10; state.happy = clamp(state.happy + 5); addLog("You met " + state.partner + "! You started chatting and got along well."); }\n  } else if (type === "friend") {\n    if (state.age < 5) addLog("You are too young to plan a hangout.");\n    else { state.friends = Math.min(20, state.friends + 1); state.happy = clamp(state.happy + 7); addLog("You spent time with friends and made some great memories. (Friends: " + state.friends + ")"); }\n  } else if (type === "date") {\n    if (state.age < 16) addLog("You can start going on dates when you are 16.");\n    else if (!state.partner) addLog("Meet someone first before planning a date.");\n    else if (state.married) addLog("You planned a lovely day together with your spouse.");\n    else { state.relationship = Math.min(100, state.relationship + 20); state.happy = clamp(state.happy + 10); addLog("You and " + state.partner + " went on a fun, thoughtful date. Your bond grew stronger."); }\n  } else if (type === "commit") {\n    if (state.age < 16) addLog("You can make a relationship official when you are 16.");\n    else if (!state.partner) addLog("Meet someone first.");\n    else if (state.committed || state.married) addLog("Your relationship is already official.");\n    else if (state.relationship < 50) addLog("Spend more time together before making it official.");\n    else { state.committed = true; state.happy = clamp(state.happy + 8); addLog("You and " + state.partner + " decided to make your relationship official!"); }\n  } else if (type === "marry") {\n    if (state.age < 18) addLog("Marriage is only available once your character is an adult (18+).");\n    else if (!state.partner || !state.committed) addLog("You need an official relationship before getting married.");\n    else if (state.relationship < 80) addLog("Build an even stronger bond before getting married.");\n    else if (state.married) addLog("You are already married!");\n    else { state.married = true; state.happy = clamp(state.happy + 15); addLog("You and " + state.partner + " got married in a celebration with friends and family!"); }\n  } else if (type === "mission") {
+  } else if (type === "social") {
+    if (state.age < 13) addLog("You are still little. You can make friends as you grow up!");
+    else if (state.partner) addLog("You are already getting to know " + state.partner + ".");
+    else { var names = ["Alex", "Jordan", "Taylor", "Morgan", "Casey", "Riley", "Jamie"]; state.partner = names[Math.floor(Math.random() * names.length)]; state.relationship = 10; state.happy = clamp(state.happy + 5); addLog("You met " + state.partner + "! You started chatting and got along well."); }
+  } else if (type === "friend") {
+    if (state.age < 5) addLog("You are too young to plan a hangout.");
+    else { state.friends = Math.min(20, state.friends + 1); state.happy = clamp(state.happy + 7); addLog("You spent time with friends and made some great memories. (Friends: " + state.friends + ")"); }
+  } else if (type === "date") {
+    if (state.age < 16) addLog("You can start going on dates when you are 16.");
+    else if (!state.partner) addLog("Meet someone first before planning a date.");
+    else if (state.married) addLog("You planned a lovely day together with your spouse.");
+    else { state.relationship = Math.min(100, state.relationship + 20); state.happy = clamp(state.happy + 10); addLog("You and " + state.partner + " went on a fun, thoughtful date. Your bond grew stronger."); }
+  } else if (type === "commit") {
+    if (state.age < 16) addLog("You can make a relationship official when you are 16.");
+    else if (!state.partner) addLog("Meet someone first.");
+    else if (state.committed || state.married) addLog("Your relationship is already official.");
+    else if (state.relationship < 50) addLog("Spend more time together before making it official.");
+    else { state.committed = true; state.happy = clamp(state.happy + 8); addLog("You and " + state.partner + " decided to make your relationship official!"); }
+  } else if (type === "marry") {
+    if (state.age < 18) addLog("Marriage is only available once your character is an adult (18+).");
+    else if (!state.partner || !state.committed) addLog("You need an official relationship before getting married.");
+    else if (state.relationship < 80) addLog("Build an even stronger bond before getting married.");
+    else if (state.married) addLog("You are already married!");
+    else { state.married = true; state.happy = clamp(state.happy + 15); addLog("You and " + state.partner + " got married in a celebration with friends and family!"); }
+  } else if (type === "mission") {
     var today = new Date().getFullYear() + "-" + new Date().getMonth() + "-" + new Date().getDate();
     var claimed = "";
     try { claimed = localStorage.getItem("eink_life_daily_mission") || ""; } catch (e) {}
