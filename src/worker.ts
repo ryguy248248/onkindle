@@ -954,6 +954,22 @@ return page("Site updates · onkindle", html);
           }
           cookies -= autoCost;
           perSec += 1;
+        } else if (action === "buy-bakery" || action === "buy-farm" || action === "buy-factory") {
+          const building = action === "buy-bakery"
+            ? { cost: (perSec + 1) * 100, gain: 5 }
+            : action === "buy-farm"
+              ? { cost: (perSec + 1) * 500, gain: 20 }
+              : { cost: (perSec + 1) * 2500, gain: 100 };
+          if (cookies < building.cost) {
+            return isAjax
+              ? Response.json({ ok: false, error: "Not enough cookies for that building yet." })
+              : redirect("/cookies?n=broke");
+          }
+          cookies -= building.cost;
+          perSec += building.gain;
+        } else if (action === "golden") {
+          const bonus = Math.max(25, perClick * (25 + Math.floor(Math.random() * 76)));
+          cookies += bonus;
         } else {
           return isAjax
             ? Response.json({ ok: false, error: "Invalid action." })
@@ -974,6 +990,9 @@ return page("Site updates · onkindle", html);
             perSec,
             clickCost: perClick * 15,
             autoCost: (perSec + 1) * 25,
+            bakeryCost: (perSec + 1) * 100,
+            farmCost: (perSec + 1) * 500,
+            factoryCost: (perSec + 1) * 2500,
           });
         }
 
@@ -1026,6 +1045,22 @@ return page("Site updates · onkindle", html);
             <input type="hidden" name="action" value="buy-auto">
             <button id="ck-up-auto" type="submit" class="secondary" style="width:100%; padding:10px;">Hire Grandma (+1/sec passive) — Cost: ${autoCost.toLocaleString()} cookies</button>
           </form>
+          <form method="post" action="/cookies" class="ck-form">
+            <input type="hidden" name="action" value="buy-bakery">
+            <button id="ck-up-bakery" type="submit" class="secondary" style="width:100%; padding:10px;">Open Bakery (+5/sec) — Cost: ${((perSec + 1) * 100).toLocaleString()} cookies</button>
+          </form>
+          <form method="post" action="/cookies" class="ck-form">
+            <input type="hidden" name="action" value="buy-farm">
+            <button id="ck-up-farm" type="submit" class="secondary" style="width:100%; padding:10px;">Start Cookie Farm (+20/sec) — Cost: ${((perSec + 1) * 500).toLocaleString()} cookies</button>
+          </form>
+          <form method="post" action="/cookies" class="ck-form">
+            <input type="hidden" name="action" value="buy-factory">
+            <button id="ck-up-factory" type="submit" class="secondary" style="width:100%; padding:10px;">Build Cookie Factory (+100/sec) — Cost: ${((perSec + 1) * 2500).toLocaleString()} cookies</button>
+          </form>
+          <form method="post" action="/cookies" class="ck-form">
+            <input type="hidden" name="action" value="golden">
+            <button id="ck-golden" type="submit" class="secondary" style="width:100%; padding:10px;">Tap Golden Cookie (bonus reward)</button>
+          </form>
         </div>` +
         `<h3 class="role-directory">Top Bakers Leaderboard</h3>` +
         `<ul class="update-list">${leaderRows}</ul>` +
@@ -1037,6 +1072,9 @@ return page("Site updates · onkindle", html);
           var bakeBtn = document.getElementById('ck-bake-btn');
           var upClickBtn = document.getElementById('ck-up-click');
           var upAutoBtn = document.getElementById('ck-up-auto');
+          var bakeryBtn = document.getElementById('ck-up-bakery');
+          var farmBtn = document.getElementById('ck-up-farm');
+          var factoryBtn = document.getElementById('ck-up-factory');
           var msgEl = document.getElementById('ck-msg');
           var currentCookies = ${cookies};
           var perSec = ${perSec};
@@ -1077,6 +1115,9 @@ return page("Site updates · onkindle", html);
                   if (bakeBtn) bakeBtn.textContent = 'Bake +' + data.perClick + ' Cookie' + (data.perClick === 1 ? '' : 's');
                   if (upClickBtn) upClickBtn.textContent = 'Upgrade Oven (+1/click) — Cost: ' + fmt(data.clickCost) + ' cookies';
                   if (upAutoBtn) upAutoBtn.textContent = 'Hire Grandma (+1/sec passive) — Cost: ' + fmt(data.autoCost) + ' cookies';
+                  if (bakeryBtn) bakeryBtn.textContent = 'Open Bakery (+5/sec) — Cost: ' + fmt(data.bakeryCost) + ' cookies';
+                  if (farmBtn) farmBtn.textContent = 'Start Cookie Farm (+20/sec) — Cost: ' + fmt(data.farmCost) + ' cookies';
+                  if (factoryBtn) factoryBtn.textContent = 'Build Cookie Factory (+100/sec) — Cost: ' + fmt(data.factoryCost) + ' cookies';
                 } catch (err) {}
               };
               xhr.send('action=' + encodeURIComponent(input.value));
