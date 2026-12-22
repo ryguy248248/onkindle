@@ -21,8 +21,39 @@
     "unauthorized": "You were logged out. Refresh to log in again."
   };
 
+  function findByClass(root, className) {
+    var nodes = root.getElementsByTagName("*");
+    var wanted = " " + className + " ";
+    for (var i = 0; i < nodes.length; i++) {
+      var classes = " " + (nodes[i].className || "") + " ";
+      if (classes.indexOf(wanted) !== -1) return nodes[i];
+    }
+    return null;
+  }
+
+  function readText(node) {
+    if (typeof node.textContent === "string") return node.textContent;
+    if (typeof node.innerText === "string") return node.innerText;
+    var value = "";
+    for (var i = 0; i < node.childNodes.length; i++) {
+      var child = node.childNodes[i];
+      if (child.nodeType === 3 || child.nodeType === 4) value += child.nodeValue;
+      else value += readText(child);
+    }
+    return value;
+  }
+
+  function writeText(node, value) {
+    if (typeof node.textContent === "string") node.textContent = value;
+    else if (typeof node.innerText === "string") node.innerText = value;
+    else {
+      while (node.firstChild) node.removeChild(node.firstChild);
+      node.appendChild(document.createTextNode(value));
+    }
+  }
+
   function setStatus(text) {
-    if (status) status.innerHTML = text;
+    if (status) writeText(status, text);
   }
 
   function isAtBottom() {
@@ -49,9 +80,9 @@
       var li = rows[i];
       if (li.className && li.className.indexOf("empty") !== -1) continue;
 
-      var whoEl = li.querySelector ? li.querySelector(".who") : null;
+      var whoEl = findByClass(li, "who");
       if (whoEl && !whoEl.getElementsByTagName("a").length) {
-        var name = (whoEl.textContent || "").replace(/:$/, "").replace(/^\s+|\s+$/g, "");
+        var name = readText(whoEl).replace(/:$/, "").replace(/^\s+|\s+$/g, "");
         if (name) {
           whoEl.innerHTML = '<a href="/u/' + encodeURIComponent(name) + '">' + whoEl.innerHTML + '</a>';
         }
@@ -59,9 +90,9 @@
 
       if (li.className.indexOf("has-reply") === -1) {
         li.className = (li.className ? li.className + " " : "") + "has-reply";
-        var authorName = whoEl ? (whoEl.textContent || "").replace(/:$/, "").replace(/^\s+|\s+$/g, "") : "";
-        var bodyEl = (li.querySelector && li.querySelector(".body, p, div:last-child")) || li;
-        var rawText = (bodyEl.textContent || "").replace(/^\s+|\s+$/g, "");
+        var authorName = whoEl ? readText(whoEl).replace(/:$/, "").replace(/^\s+|\s+$/g, "") : "";
+        var bodyEl = findByClass(li, "body") || li.getElementsByTagName("p")[0] || li;
+        var rawText = readText(bodyEl).replace(/^\s+|\s+$/g, "");
         if (authorName && rawText.indexOf(authorName) === 0) {
           rawText = rawText.slice(authorName.length).replace(/^[:\s]+/, "");
         }
@@ -73,7 +104,7 @@
           btn.className = "link reply-btn";
           btn.style.marginLeft = "8px";
           btn.style.fontSize = "0.85em";
-          btn.textContent = "Reply";
+          writeText(btn, "Reply");
           btn.setAttribute("data-reply-to", authorName);
           btn.setAttribute("data-reply-snip", snippet);
           li.appendChild(btn);
@@ -139,9 +170,9 @@
     if (!onlineCount) return;
     request("POST", "/api/online", null, function (code, data) {
       if (code === 200 && data && typeof data.online === "number") {
-        onlineCount.innerHTML = String(data.online);
+        writeText(onlineCount, String(data.online));
       } else {
-        onlineCount.innerHTML = "unavailable";
+        writeText(onlineCount, "unavailable");
       }
     });
   }

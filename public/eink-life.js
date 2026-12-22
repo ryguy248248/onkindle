@@ -1,9 +1,9 @@
-const SAVE_KEY = "eink_life_save_v1";
+var SAVE_KEY = "eink_life_save_v1";
 
-const firstNames = ["Arthur", "Clara", "Julian", "Mabel", "Eleanor", "Silas", "Nora", "Jasper"];
-const lastNames = ["Pendelton", "Vance", "Mercer", "Thorne", "Sterling", "Blackwood", "Hayes"];
+var firstNames = ["Arthur", "Clara", "Julian", "Mabel", "Eleanor", "Silas", "Nora", "Jasper"];
+var lastNames = ["Pendelton", "Vance", "Mercer", "Thorne", "Sterling", "Blackwood", "Hayes"];
 
-const randomEvents = [
+var randomEvents = [
   { minAge: 1, maxAge: 5, text: "You learned how to stack wooden blocks without knocking them over.", happy: 5, smarts: 4 },
   { minAge: 6, maxAge: 12, text: "You won second place in the local spelling bee.", happy: 8, smarts: 6 },
   { minAge: 6, maxAge: 17, text: "You caught a nasty seasonal cold and stayed in bed reading.", health: -8, smarts: 3 },
@@ -13,7 +13,7 @@ const randomEvents = [
   { minAge: 25, maxAge: 80, text: "You pulled a muscle while carrying groceries.", health: -6, happy: -4 }
 ];
 
-const dilemmas = [
+var dilemmas = [
   {
     minAge: 8, maxAge: 16,
     prompt: "A classmate asks to copy your homework before class. What do you do?",
@@ -40,7 +40,37 @@ const dilemmas = [
   }
 ];
 
-let state = {};
+var state = {};
+
+function setText(element, value) {
+  if (!element) return;
+  if (typeof element.textContent === "string") element.textContent = value;
+  else if (typeof element.innerText === "string") element.innerText = value;
+  else {
+    while (element.firstChild) element.removeChild(element.firstChild);
+    element.appendChild(document.createTextNode(String(value)));
+  }
+}
+
+function isArray(value) {
+  return Object.prototype.toString.call(value) === "[object Array]";
+}
+
+function formatMoney(value) {
+  var amount = String(Math.floor(Number(value) || 0));
+  return amount.replace(/\\B(?=(\\d{3})+(?!\\d))/g, ",");
+}
+
+function appendLogEntry(log, age, message) {
+  var entry = document.createElement("div");
+  var label = document.createElement("span");
+  entry.className = "log-entry";
+  label.className = "log-age";
+  label.appendChild(document.createTextNode("Age " + age + ":"));
+  entry.appendChild(label);
+  entry.appendChild(document.createTextNode(" " + message));
+  log.appendChild(entry);
+}
 
 function clamp(val) {
   return Math.max(0, Math.min(100, val));
@@ -54,24 +84,21 @@ function saveGame() {
 
 function loadGame() {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
+    var raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return false;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed.age !== "number" || !Array.isArray(parsed.logs)) return false;
+    var parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed.age !== "number" || !isArray(parsed.logs)) return false;
 
     state = parsed;
-    const log = document.getElementById("log");
+    var log = document.getElementById("log");
     log.innerHTML = "";
-    state.logs.forEach(function(item) {
-      const entry = document.createElement("div");
-      entry.className = "log-entry";
-      entry.innerHTML = '<span class="log-age">Age ' + item.age + ':</span> ' + item.text;
-      log.appendChild(entry);
-    });
+    for (var i = 0; i < state.logs.length; i++) {
+      appendLogEntry(log, state.logs[i].age, state.logs[i].text);
+    }
     log.scrollTop = log.scrollHeight;
 
     document.getElementById("choice-box").style.display = "none";
-    document.getElementById("main-controls").style.display = "grid";
+    document.getElementById("main-controls").style.display = "";
     updateUI();
     return true;
   } catch (e) {
@@ -80,8 +107,8 @@ function loadGame() {
 }
 
 function resetGame() {
-  const fName = firstNames[Math.floor(Math.random() * firstNames.length)];
-  const lName = lastNames[Math.floor(Math.random() * lastNames.length)];
+  var fName = firstNames[Math.floor(Math.random() * firstNames.length)];
+  var lName = lastNames[Math.floor(Math.random() * lastNames.length)];
   state = {
     name: fName + " " + lName,
     age: 0,
@@ -95,7 +122,7 @@ function resetGame() {
   };
   document.getElementById("log").innerHTML = "";
   document.getElementById("choice-box").style.display = "none";
-  document.getElementById("main-controls").style.display = "grid";
+  document.getElementById("main-controls").style.display = "";
   addLog("You were born as " + state.name + ".");
   updateUI();
   saveGame();
@@ -105,17 +132,14 @@ function addLog(text) {
   state.logs.push({ age: state.age, text: text });
   if (state.logs.length > 100) state.logs.shift();
 
-  const log = document.getElementById("log");
-  const entry = document.createElement("div");
-  entry.className = "log-entry";
-  entry.innerHTML = '<span class="log-age">Age ' + state.age + ':</span> ' + text;
-  log.appendChild(entry);
+  var log = document.getElementById("log");
+  appendLogEntry(log, state.age, text);
   log.scrollTop = log.scrollHeight;
 }
 
 function updateUI() {
-  document.getElementById("char-name").textContent = state.name;
-  let stage = "Infant";
+  setText(document.getElementById("char-name"), state.name);
+  var stage = "Infant";
   if (state.age >= 5) stage = "Child";
   if (state.age >= 13) stage = "Teenager";
   if (state.age >= 18) stage = "Adult";
@@ -123,7 +147,7 @@ function updateUI() {
   if (!state.alive) stage = "Deceased";
 
   document.getElementById("char-meta").textContent = "Age " + state.age + " \u2022 " + stage;
-  document.getElementById("bank-display").textContent = "$" + state.bank.toLocaleString();
+  setText(document.getElementById("bank-display"), "$" + formatMoney(state.bank));
 
   ["happy", "health", "smarts", "looks"].forEach(function(stat) {
     document.getElementById("val-" + stat).textContent = state[stat];
@@ -141,13 +165,16 @@ function ageUp() {
   if (state.health <= 0 || (state.age > 75 && Math.random() < (state.age - 70) * 0.04)) {
     state.alive = false;
     state.health = 0;
-    addLog("You passed away peacefully at age " + state.age + " with $" + state.bank.toLocaleString() + " to your name.");
+    addLog("You passed away peacefully at age " + state.age + " with $" + formatMoney(state.bank) + " to your name.");
     updateUI();
     saveGame();
     return;
   }
 
-  const validDilemmas = dilemmas.filter(function(d) { return state.age >= d.minAge && state.age <= d.maxAge; });
+  var validDilemmas = [];
+  for (var di = 0; di < dilemmas.length; di++) {
+    if (state.age >= dilemmas[di].minAge && state.age <= dilemmas[di].maxAge) validDilemmas.push(dilemmas[di]);
+  }
   if (validDilemmas.length > 0 && Math.random() < 0.35) {
     triggerDilemma(validDilemmas[Math.floor(Math.random() * validDilemmas.length)]);
     updateUI();
@@ -155,9 +182,12 @@ function ageUp() {
     return;
   }
 
-  const validEvents = randomEvents.filter(function(e) { return state.age >= e.minAge && state.age <= e.maxAge; });
+  var validEvents = [];
+  for (var ei = 0; ei < randomEvents.length; ei++) {
+    if (state.age >= randomEvents[ei].minAge && state.age <= randomEvents[ei].maxAge) validEvents.push(randomEvents[ei]);
+  }
   if (validEvents.length > 0) {
-    const ev = validEvents[Math.floor(Math.random() * validEvents.length)];
+    var ev = validEvents[Math.floor(Math.random() * validEvents.length)];
     applyEffects(ev);
     addLog(ev.text);
   } else {
@@ -169,9 +199,9 @@ function ageUp() {
 }
 
 function triggerDilemma(dilemma) {
-  const box = document.getElementById("choice-box");
-  const prompt = document.getElementById("choice-prompt");
-  const btnContainer = document.getElementById("choice-buttons");
+  var box = document.getElementById("choice-box");
+  var prompt = document.getElementById("choice-prompt");
+  var btnContainer = document.getElementById("choice-buttons");
 
   document.getElementById("main-controls").style.display = "none";
   box.style.display = "block";
@@ -179,14 +209,14 @@ function triggerDilemma(dilemma) {
   btnContainer.innerHTML = "";
 
   dilemma.options.forEach(function(opt) {
-    const btn = document.createElement("button");
+    var btn = document.createElement("button");
     btn.className = "choice-btn";
     btn.textContent = "\u25B8 " + opt.label;
     btn.onclick = function() {
       applyEffects(opt);
       addLog(opt.result);
       box.style.display = "none";
-      document.getElementById("main-controls").style.display = "grid";
+      document.getElementById("main-controls").style.display = "";
       updateUI();
       saveGame();
     };
@@ -208,7 +238,7 @@ function doActivity(type) {
     if (state.age < 14) {
       addLog("You are too young to take on odd jobs.");
     } else {
-      const pay = 25 + Math.floor(Math.random() * 50);
+      var pay = 25 + Math.floor(Math.random() * 50);
       state.bank += pay;
       state.happy = clamp(state.happy - 2);
       addLog("You picked up a quick odd job and earned $" + pay + ".");
@@ -226,11 +256,18 @@ function applyEffects(obj) {
   if (obj.bank) state.bank += obj.bank;
 }
 
-document.getElementById("btn-age").addEventListener("click", ageUp);
-document.getElementById("btn-study").addEventListener("click", function() { doActivity("study"); });
-document.getElementById("btn-exercise").addEventListener("click", function() { doActivity("exercise"); });
-document.getElementById("btn-work").addEventListener("click", function() { doActivity("work"); });
-document.getElementById("btn-reset").addEventListener("click", resetGame);
+function bindClick(id, handler) {
+  var element = document.getElementById(id);
+  if (!element) return;
+  if (element.addEventListener) element.addEventListener("click", handler, false);
+  else element.onclick = handler;
+}
+
+bindClick("btn-age", ageUp);
+bindClick("btn-study", function() { doActivity("study"); });
+bindClick("btn-exercise", function() { doActivity("exercise"); });
+bindClick("btn-work", function() { doActivity("work"); });
+bindClick("btn-reset", resetGame);
 
 if (!loadGame()) {
   resetGame();

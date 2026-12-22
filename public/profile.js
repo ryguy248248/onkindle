@@ -85,6 +85,42 @@
 
   document.onmouseup = function () { painting = false; };
 
+
+  /* Touch support for e-reader screens: drag a finger across cells to draw. */
+  var grid = document.getElementById("pixel-grid");
+
+  function cellAtPoint(x, y) {
+    var target = document.elementFromPoint ? document.elementFromPoint(x, y) : null;
+    while (target && target !== grid) {
+      for (var i = 0; i < cells.length; i++) {
+        if (cells[i] === target) return i;
+      }
+      target = target.parentNode;
+    }
+    return -1;
+  }
+
+  grid.ontouchstart = function (event) {
+    if (!event.touches || !event.touches.length) return;
+    var touch = event.touches[0];
+    var index = cellAtPoint(touch.clientX, touch.clientY);
+    if (index < 0) return;
+    painting = true;
+    paintCell(index);
+    if (event.preventDefault) event.preventDefault();
+  };
+
+  grid.ontouchmove = function (event) {
+    if (!painting || !event.touches || !event.touches.length) return;
+    var touch = event.touches[0];
+    var index = cellAtPoint(touch.clientX, touch.clientY);
+    if (index >= 0) paintCell(index);
+    if (event.preventDefault) event.preventDefault();
+  };
+
+  grid.ontouchend = function () { painting = false; };
+  grid.ontouchcancel = function () { painting = false; };
+
   function bindColor(index) {
     colors[index].onclick = function () {
       colors[shade].setAttribute("aria-pressed", "false");

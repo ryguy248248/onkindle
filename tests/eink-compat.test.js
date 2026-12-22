@@ -1,0 +1,51 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { Script } from "node:vm";
+
+const read = (path) => readFile(new URL("../" + path, import.meta.url), "utf8");
+
+test("chat layout has non-grid fallbacks and narrow/short viewport rules", async () => {
+  const css = await read("public/style.css");
+  assert.match(css, /\.chat-page\s*\{[\s\S]*?display:\s*flex/);
+  assert.match(css, /@media\s*\(max-width:\s*640px\)/);
+  assert.match(css, /@media\s*\(max-width:\s*380px\)/);
+  assert.match(css, /@media\s*\(max-height:\s*650px\)/);
+  assert.match(css, /\.chat-page \.chat-scroll[\s\S]*?overflow-y:\s*auto/);
+});
+
+test("life simulator keeps a block-layout fallback when CSS Grid is unavailable", async () => {
+  const html = await read("public/eink-life.html");
+  const script = await read("public/eink-life.js");
+  assert.match(html, /\.stats-grid\s*\{\s*display:\s*block/);
+  assert.match(html, /\.controls\s*\{\s*display:\s*block/);
+  assert.match(html, /@supports\s*\(display:\s*grid\)/);
+  assert.match(html, /id="choice-box"/);
+  assert.match(script, /function triggerDilemma/);
+  assert.match(script, /btn\.onclick\s*=/);
+});
+
+test("chat script includes fallbacks for older DOM implementations", async () => {
+  const script = await read("public/chat.js");
+  assert.match(script, /function findByClass/);
+  assert.match(script, /function readText/);
+  assert.match(script, /function writeText/);
+  assert.doesNotMatch(script, /\.querySelector\s*\(/);
+  assert.match(script, /XMLHttpRequest/);
+});
+
+test("profile editor supports keyboard and touch interaction", async () => {
+  const script = await read("public/profile.js");
+  assert.match(script, /onkeydown\s*=/);
+  assert.match(script, /ontouchstart\s*=/);
+  assert.match(script, /ontouchmove\s*=/);
+  assert.match(script, /ontouchend\s*=/);
+  assert.match(script, /onmousedown\s*=/);
+});
+
+test("browser scripts parse as JavaScript", async () => {
+  for (const path of ["public/chat.js", "public/profile.js", "public/eink-life.js"]) {
+    const source = await read(path);
+    assert.doesNotThrow(() => new Script(source, { filename: path }), path + " should parse");
+  }
+});
