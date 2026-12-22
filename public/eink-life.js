@@ -90,6 +90,10 @@ function loadGame() {
     if (!parsed || typeof parsed.age !== "number" || !isArray(parsed.logs)) return false;
 
     state = parsed;
+    if (typeof state.pet === "undefined") state.pet = false;
+    if (typeof state.homeLevel !== "number") state.homeLevel = 0;
+    if (typeof state.jobLevel !== "number") state.jobLevel = 0;
+    if (typeof state.trips !== "number") state.trips = 0;
     var log = document.getElementById("log");
     log.innerHTML = "";
     for (var i = 0; i < state.logs.length; i++) {
@@ -118,6 +122,10 @@ function resetGame() {
     smarts: 40 + Math.floor(Math.random() * 50),
     looks: 40 + Math.floor(Math.random() * 50),
     alive: true,
+    pet: false,
+    homeLevel: 0,
+    jobLevel: 0,
+    trips: 0,
     logs: []
   };
   document.getElementById("log").innerHTML = "";
@@ -148,6 +156,8 @@ function updateUI() {
 
   document.getElementById("char-meta").textContent = "Age " + state.age + " \u2022 " + stage;
   setText(document.getElementById("bank-display"), "$" + formatMoney(state.bank));
+  var extras = document.getElementById("life-extras");
+  if (extras) extras.textContent = "Home: " + (state.homeLevel ? "Level " + state.homeLevel : "None") + " · Pet: " + (state.pet ? "Yes" : "No") + " · Career: " + (state.jobLevel ? "Level " + state.jobLevel : "Starter") + " · Trips: " + state.trips;
 
   ["happy", "health", "smarts", "looks"].forEach(function(stat) {
     document.getElementById("val-" + stat).textContent = state[stat];
@@ -238,11 +248,29 @@ function doActivity(type) {
     if (state.age < 14) {
       addLog("You are too young to take on odd jobs.");
     } else {
-      var pay = 25 + Math.floor(Math.random() * 50);
+      var pay = 25 + Math.floor(Math.random() * 50) + state.jobLevel * 20;
       state.bank += pay;
       state.happy = clamp(state.happy - 2);
       addLog("You picked up a quick odd job and earned $" + pay + ".");
     }
+  } else if (type === "pet") {
+    if (state.pet) addLog("Your pet is already part of the family.");
+    else if (state.bank < 150) addLog("You need $150 to adopt a pet.");
+    else { state.bank -= 150; state.pet = true; state.happy = clamp(state.happy + 12); addLog("You adopted a pet! Your new companion makes you happier."); }
+  } else if (type === "home") {
+    var homeCost = (state.homeLevel + 1) * 1000;
+    if (state.bank < homeCost) addLog("You need $" + formatMoney(homeCost) + " to upgrade your home.");
+    else { state.bank -= homeCost; state.homeLevel++; state.happy = clamp(state.happy + 8); addLog("You upgraded your home to level " + state.homeLevel + "."); }
+  } else if (type === "career") {
+    if (state.age < 16) addLog("You need to be at least 16 to build a career.");
+    else { state.jobLevel++; state.bank += state.jobLevel * 100; state.smarts = clamp(state.smarts + 2); addLog("You earned a career promotion and received a $" + (state.jobLevel * 100) + " bonus!"); }
+  } else if (type === "travel") {
+    if (state.bank < 250) addLog("You need $250 for a weekend trip.");
+    else { state.bank -= 250; state.trips++; state.happy = clamp(state.happy + 15); state.smarts = clamp(state.smarts + 3); addLog("You explored somewhere new and made a great memory."); }
+  } else if (type === "hobby") {
+    state.happy = clamp(state.happy + 5);
+    state.smarts = clamp(state.smarts + 2);
+    addLog("You spent time on a hobby and learned something new.");
   }
   updateUI();
   saveGame();
@@ -267,6 +295,11 @@ bindClick("btn-age", ageUp);
 bindClick("btn-study", function() { doActivity("study"); });
 bindClick("btn-exercise", function() { doActivity("exercise"); });
 bindClick("btn-work", function() { doActivity("work"); });
+bindClick("btn-pet", function() { doActivity("pet"); });
+bindClick("btn-home", function() { doActivity("home"); });
+bindClick("btn-career", function() { doActivity("career"); });
+bindClick("btn-travel", function() { doActivity("travel"); });
+bindClick("btn-hobby", function() { doActivity("hobby"); });
 bindClick("btn-reset", resetGame);
 
 if (!loadGame()) {
