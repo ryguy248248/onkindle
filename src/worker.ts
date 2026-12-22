@@ -1382,6 +1382,8 @@ return page("Site updates · onkindle", html);
         .bind(targetUser.id)
         .first<{ bio: string; reading: string; status: string; fav_quote: string; profile_accent: string; profile_banner: string }>();
 
+      const notificationPrefs = isOwner ? await env.DB.prepare("SELECT dms, neighborhood, guestbook, updates FROM notification_preferences WHERE user_id = ?").bind(user.id).first<{dms:number;neighborhood:number;guestbook:number;updates:number}>() : null;
+
       const cookieRow = await env.DB.prepare(
         "SELECT cookies, per_click, per_sec FROM cookie_scores WHERE user_id = ?"
       )
@@ -1423,7 +1425,7 @@ return page("Site updates · onkindle", html);
   <label>Bio <textarea name="bio" rows="4" maxlength="500" placeholder="Tell the neighborhood about yourself...">${escapeHtml(prof?.bio || "")}</textarea></label>
   <label>Favorite Quote <input name="fav_quote" type="text" maxlength="200" value="${escapeHtml(prof?.fav_quote || "")}" placeholder="Your favorite line from a book"></label>
   <label>Profile banner <input name="banner" type="text" maxlength="100" value="${escapeHtml(prof?.profile_banner || "")}" placeholder="Short banner text"></label>
-  <label>Profile accent <select name="accent"><option value="classic">Classic</option><option value="ocean">Ocean</option><option value="forest">Forest</option><option value="sunset">Sunset</option><option value="midnight">Midnight</option></select></label>
+  <label>Profile accent <select name="accent"><option value="classic" ${(prof?.profile_accent || "classic") === "classic" ? "selected" : ""}>Classic</option><option value="ocean" ${prof?.profile_accent === "ocean" ? "selected" : ""}>Ocean</option><option value="forest" ${prof?.profile_accent === "forest" ? "selected" : ""}>Forest</option><option value="sunset" ${prof?.profile_accent === "sunset" ? "selected" : ""}>Sunset</option><option value="midnight" ${prof?.profile_accent === "midnight" ? "selected" : ""}>Midnight</option></select></label>
   <button type="submit">Save Profile</button>
 </form>`
         : "";
@@ -1464,7 +1466,7 @@ return page("Site updates · onkindle", html);
           ${quoteText}
         </div>` +
         editSection +
-        (isOwner ? `<h3 class="role-directory">Notification Preferences</h3><form method="post" action="${profileUrl}" class="update-form"><input type="hidden" name="action" value="save-notifications"><label><input type="checkbox" name="dms" checked> Direct messages</label><label><input type="checkbox" name="neighborhood" checked> Neighborhood replies</label><label><input type="checkbox" name="guestbook" checked> Guestbook notes</label><label><input type="checkbox" name="updates" checked> Site updates</label><button type="submit">Save notification preferences</button></form>` : "") +
+        (isOwner ? `<h3 class="role-directory">Notification Preferences</h3><form method="post" action="${profileUrl}" class="update-form"><input type="hidden" name="action" value="save-notifications"><label><input type="checkbox" name="dms" ${notificationPrefs?.dms !== 0 ? "checked" : ""}> Direct messages</label><label><input type="checkbox" name="neighborhood" ${notificationPrefs?.neighborhood !== 0 ? "checked" : ""}> Neighborhood replies</label><label><input type="checkbox" name="guestbook" ${notificationPrefs?.guestbook !== 0 ? "checked" : ""}> Guestbook notes</label><label><input type="checkbox" name="updates" ${notificationPrefs?.updates !== 0 ? "checked" : ""}> Site updates</label><button type="submit">Save notification preferences</button></form>` : "") +
         `<h3 class="role-directory">${escapeHtml(targetUser.username)}'s Guestbook</h3>` +
         signForm +
         wallHtml;
