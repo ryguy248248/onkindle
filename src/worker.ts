@@ -1572,7 +1572,7 @@ return page("Site updates · onkindle", html);
           ? ordered
               .map(
                 (m) =>
-                  `<li class="msg" data-id="${m.id}"><a href="/u/${encodeURIComponent(m.sender_name)}"><strong>${escapeHtml(m.sender_name)}</strong></a> <span class="hint">(${updateDate(m.created_at)})</span><div>${escapeHtml(m.body)}</div></li>`
+                  `<li class="dm-bubble-row ${m.sender_name === user.username ? "dm-outgoing" : "dm-incoming"}" data-id="${m.id}"><div class="dm-bubble"><div class="dm-bubble-meta"><a href="/u/${encodeURIComponent(m.sender_name)}">${escapeHtml(m.sender_name)}</a><time>${escapeHtml(updateDate(m.created_at))}</time></div><div class="dm-bubble-text">${escapeHtml(m.body)}</div></div></li>`
               )
               .join("")
           : '<li class="empty" id="dm-empty">No messages yet. Say hi!</li>';
@@ -1582,14 +1582,14 @@ return page("Site updates · onkindle", html);
         const html =
           el("p", 'class="hint"', `<a href="/">Back to main chat</a> · <a href="/mail">All DMs</a> · <a href="/u/${encodeURIComponent(partner.username)}">${escapeHtml(partner.username)}'s Profile</a>`) +
           el("h2", "", `DM Chat with ${escapeHtml(partner.username)}`) +
-          `<div id="dm-scroll" style="border:2px solid #000; padding:10px; max-height:360px; overflow-y:auto; margin:12px 0;">
-            <ul id="dm-messages" class="messages" style="list-style:none; padding:0; margin:0;">${msgListHtml}</ul>
+          `<div id="dm-scroll" class="dm-scroll">
+            <ul id="dm-messages" class="dm-messages">${msgListHtml}</ul>
           </div>` +
-          `<form id="dm-form" method="post" action="${partnerUrl}" style="display:flex; gap:6px; margin-top:8px;">
+          `<form id="dm-form" method="post" action="${partnerUrl}" class="dm-composer">
             <input type="hidden" name="action" value="send-dm">
             <input type="hidden" name="to" value="${escapeHtml(partner.username)}">
-            <input id="dm-body" name="body" type="text" maxlength="500" autocomplete="off" placeholder="Message ${escapeHtml(partner.username)}..." required style="flex:1; padding:8px;">
-            <button type="submit" style="padding:8px 14px;">Send</button>
+            <input id="dm-body" name="body" type="text" maxlength="500" autocomplete="off" placeholder="iMessage..." required>
+            <button type="submit" aria-label="Send message">↑</button>
           </form>` +
           `<script>
           (function() {
@@ -1616,7 +1616,7 @@ return page("Site updates · onkindle", html);
                   var out = '';
                   for (var i = 0; i < data.messages.length; i++) {
                     var m = data.messages[i];
-                    out += '<li class="msg" data-id="' + m.id + '"><a href="/u/' + encodeURIComponent(m.sender) + '"><strong>' + esc(m.sender) + '</strong></a> <span class="hint">(' + esc(m.when) + ')</span><div>' + esc(m.body) + '</div></li>';
+                    out += '<li class="dm-bubble-row ' + (m.sender === '${user.username}' ? 'dm-outgoing' : 'dm-incoming') + '" data-id="' + m.id + '"><div class="dm-bubble"><div class="dm-bubble-meta"><a href="/u/' + encodeURIComponent(m.sender) + '">' + esc(m.sender) + '</a><time>' + esc(m.when) + '</time></div><div class="dm-bubble-text">' + esc(m.body) + '</div></div></li>';
                   }
                   list.innerHTML = out;
                   if (box && wasBottom) box.scrollTop = box.scrollHeight;
