@@ -391,3 +391,15 @@ html[data-home-theme="minimal"] { --home-text:#242424; --home-muted:#666; --home
 .dm-typing{min-height:20px;margin:3px 8px;font-size:14px;font-style:italic}
 @media(prefers-contrast:more){.dm-react,.dm-reaction{border-width:2px}}
 @media(monochrome),(update:slow){.dm-react{border-radius:5px;background:#fff;color:#000}.dm-reaction{border-radius:5px}}
+
+
+/* OnKindle profile personalization, including grayscale/e-ink fallback. */
+.user-profile-card{border:2px solid #777;padding:12px;margin:12px 0}
+.profile-banner{font-weight:700;padding:10px;border-bottom:2px solid currentColor;margin:0 0 10px}
+.profile-accent-classic{border-color:#777}
+.profile-accent-ocean{border-color:#555;background:#f1f4f5}
+.profile-accent-forest{border-color:#444;background:#f1f3f0}
+.profile-accent-sunset{border-color:#666;background:#f5f1ee}
+.profile-accent-midnight{border-color:#222;background:#e8e8e8}
+@media(prefers-contrast:more){.user-profile-card{border-width:3px}.profile-banner{border-bottom-width:3px}}
+@media(monochrome),(update:slow){.user-profile-card{background:#fff!important;color:#000!important;border:2px solid #000}.profile-banner{background:#fff;color:#000}}
