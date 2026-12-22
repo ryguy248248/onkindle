@@ -1331,21 +1331,25 @@ return page("Site updates · onkindle", html);
           const reading = String(form.get("reading") || "").trim().slice(0, 120);
           const status = String(form.get("status") || "").trim().slice(0, 100);
           const favQuote = String(form.get("fav_quote") || "").trim().slice(0, 200);
+          const accent = ["classic","ocean","forest","sunset","midnight"].includes(String(form.get("accent") || "")) ? String(form.get("accent")) : "classic";
+          const banner = String(form.get("banner") || "").trim().slice(0, 100);
 
           await env.DB.prepare(
-            `INSERT INTO user_profiles (user_id, bio, reading, status, fav_quote, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?)
-             ON CONFLICT(user_id) DO UPDATE SET
-               bio = excluded.bio,
-               reading = excluded.reading,
-               status = excluded.status,
-               fav_quote = excluded.fav_quote,
-               updated_at = excluded.updated_at`
+            `INSERT INTO user_profiles (user_id, bio, reading, status, fav_quote, profile_accent, profile_banner, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(user_id) DO UPDATE SET bio=excluded.bio, reading=excluded.reading, status=excluded.status, fav_quote=excluded.fav_quote, profile_accent=excluded.profile_accent, profile_banner=excluded.profile_banner, updated_at=excluded.updated_at`
           )
-            .bind(user.id, bio, reading, status, favQuote, Date.now())
+            .bind(user.id, bio, reading, status, favQuote, accent, banner, Date.now())
             .run();
 
           return redirect(`${profileUrl}?n=saved`);
+        }
+
+        if (action === "save-notifications") {
+          if (!isOwner) return new Response("Forbidden", {status:403});
+          const enabled = (key: string) => form.get(key) === "on" ? 1 : 0;
+          await env.DB.prepare("INSERT INTO notification_preferences (user_id,dms,neighborhood,guestbook,updates) VALUES (?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET dms=excluded.dms,neighborhood=excluded.neighborhood,guestbook=excluded.guestbook,updates=excluded.updates").bind(user.id,enabled("dms"),enabled("neighborhood"),enabled("guestbook"),enabled("updates")).run();
+          return redirect(profileUrl + "?n=saved");
         }
 
         if (action === "sign-guestbook") {
@@ -1373,10 +1377,10 @@ return page("Site updates · onkindle", html);
       }
 
       const prof = await env.DB.prepare(
-        "SELECT bio, reading, status, fav_quote FROM user_profiles WHERE user_id = ?"
+        "SELECT bio, reading, status, fav_quote, profile_accent, profile_banner FROM user_profiles WHERE user_id = ?"
       )
         .bind(targetUser.id)
-        .first<{ bio: string; reading: string; status: string; fav_quote: string }>();
+        .first<{ bio: string; reading: string; status: string; fav_quote: string; profile_accent: string; profile_banner: string }>();
 
       const cookieRow = await env.DB.prepare(
         "SELECT cookies, per_click, per_sec FROM cookie_scores WHERE user_id = ?"
@@ -1418,6 +1422,8 @@ return page("Site updates · onkindle", html);
   <label>Currently Reading <input name="reading" type="text" maxlength="120" value="${escapeHtml(prof?.reading || "")}" placeholder="e.g. Dune by Frank Herbert"></label>
   <label>Bio <textarea name="bio" rows="4" maxlength="500" placeholder="Tell the neighborhood about yourself...">${escapeHtml(prof?.bio || "")}</textarea></label>
   <label>Favorite Quote <input name="fav_quote" type="text" maxlength="200" value="${escapeHtml(prof?.fav_quote || "")}" placeholder="Your favorite line from a book"></label>
+  <label>Profile banner <input name="banner" type="text" maxlength="100" value="${escapeHtml(prof?.profile_banner || "")}" placeholder="Short banner text"></label>
+  <label>Profile accent <select name="accent"><option value="classic">Classic</option><option value="ocean">Ocean</option><option value="forest">Forest</option><option value="sunset">Sunset</option><option value="midnight">Midnight</option></select></label>
   <button type="submit">Save Profile</button>
 </form>`
         : "";
@@ -1448,7 +1454,8 @@ return page("Site updates · onkindle", html);
         el("p", 'class="hint"', '<a href="/">Back to chat</a> · <a href="/members">All Members</a> · <a href="/neighborhood">Neighborhood</a>') +
         el("h2", "", `${escapeHtml(targetUser.username)}'s Profile`) +
         feedback +
-        `<div style="border:2px solid #000; padding:12px; margin:12px 0;">
+        `<div class="user-profile-card profile-accent-${escapeHtml(prof?.profile_accent || "classic")}">
+          ${prof?.profile_banner ? '<p class="profile-banner">' + escapeHtml(prof.profile_banner) + '</p>' : ''}
           <p style="margin:4px 0;"><strong>Status:</strong> ${statusText}</p>
           <p style="margin:4px 0;"><strong>Currently Reading:</strong> ${readingText}</p>
           <p style="margin:4px 0;"><strong>Stats:</strong> ${cookiesTotal} cookies baked · ${postsTotal} neighborhood posts</p>
@@ -1457,6 +1464,7 @@ return page("Site updates · onkindle", html);
           ${quoteText}
         </div>` +
         editSection +
+        (isOwner ? `<h3 class="role-directory">Notification Preferences</h3><form method="post" action="${profileUrl}" class="update-form"><input type="hidden" name="action" value="save-notifications"><label><input type="checkbox" name="dms" checked> Direct messages</label><label><input type="checkbox" name="neighborhood" checked> Neighborhood replies</label><label><input type="checkbox" name="guestbook" checked> Guestbook notes</label><label><input type="checkbox" name="updates" checked> Site updates</label><button type="submit">Save notification preferences</button></form>` : "") +
         `<h3 class="role-directory">${escapeHtml(targetUser.username)}'s Guestbook</h3>` +
         signForm +
         wallHtml;
@@ -1483,6 +1491,15 @@ return page("Site updates · onkindle", html);
         const isAjax = req.headers.get("x-requested-with") === "XMLHttpRequest";
         const form = await req.formData();
         const action = String(form.get("action") || "");
+
+        if (action === "pin-chat" || action === "unpin-chat") {
+          const targetName = String(form.get("to") || "").trim();
+          const target = await env.DB.prepare("SELECT id FROM users WHERE lower(username) = lower(?)").bind(targetName).first<{id:string}>();
+          if (!target || target.id === user.id) return redirect("/mail?n=invalid");
+          if (action === "pin-chat") await env.DB.prepare("INSERT INTO dm_pins (user_id, partner_id, created_at) VALUES (?,?,?) ON CONFLICT(user_id,partner_id) DO NOTHING").bind(user.id,target.id,Date.now()).run();
+          else await env.DB.prepare("DELETE FROM dm_pins WHERE user_id = ? AND partner_id = ?").bind(user.id,target.id).run();
+          return redirect("/mail");
+        }
 
         if (action === "open-chat") {
           const targetName = String(form.get("to") || "").trim();
@@ -1688,6 +1705,8 @@ return page("Site updates · onkindle", html);
         return page(`DM: ${partner.username} · onkindle`, html);
       }
 
+      const { results: pinnedRows } = await env.DB.prepare("SELECT partner_id FROM dm_pins WHERE user_id = ?").bind(user.id).all<{partner_id:string}>();
+      const pinnedIds = new Set(pinnedRows.map((row) => row.partner_id));
       const { results: recentDms } = await env.DB.prepare(
         `SELECT sender_id, sender_name, recipient_id, recipient_name, body, is_read, created_at
          FROM direct_messages
@@ -1722,13 +1741,8 @@ return page("Site updates · onkindle", html);
 
       const convoListHtml = convos.size
         ? `<ul class="update-list">` +
-          Array.from(convos.values())
-            .map(
-              (c) =>
-              `<li><a href="/mail?with=${encodeURIComponent(c.otherName)}"><strong>${escapeHtml(c.otherName)}</strong></a>${c.unread ? ' <span class="role-badge">NEW</span>' : ""} <span class="hint">(${updateDate(c.when)})</span><br><span class="hint">${escapeHtml(c.lastBody.slice(0, 80))}</span></li>`
-            )
-            .join("") +
-          `</ul>`
+          Array.from(convos.entries()).sort((a,b) => Number(pinnedIds.has(b[0]))-Number(pinnedIds.has(a[0])) || b[1].when-a[1].when)
+            .map(([id,c]) => `<li><a href="/mail?with=${encodeURIComponent(c.otherName)}"><strong>${pinnedIds.has(id) ? "📌 " : ""}${escapeHtml(c.otherName)}</strong></a>${c.unread ? ' <span class="role-badge">NEW</span>' : ""} <span class="hint">(${updateDate(c.when)})</span><br><span class="hint">${escapeHtml(c.lastBody.slice(0,80))}</span><form method="post" action="/mail" class="inline"><input type="hidden" name="to" value="${escapeHtml(c.otherName)}"><input type="hidden" name="action" value="${pinnedIds.has(id) ? "unpin-chat" : "pin-chat"}"><button class="link" type="submit">${pinnedIds.has(id) ? "Unpin" : "Pin"}</button></form></li>`).join("") + `</ul>`
         : '<p class="hint">No conversations yet. Type a username above to start chatting!</p>';
 
       const html =
