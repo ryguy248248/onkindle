@@ -380,3 +380,14 @@ html[data-home-theme="minimal"] { --home-text:#242424; --home-muted:#666; --home
 @media(max-width:380px){.dm-bubble-text{font-size:16px}.dm-composer button{flex-basis:38px;width:38px;height:38px}}
 @media(prefers-contrast:more){.dm-bubble{border-width:2px}.dm-incoming .dm-bubble{background:#fff;color:#000}.dm-outgoing .dm-bubble{background:#000;color:#fff}}
 @media(monochrome),(update:slow){#dm-scroll.dm-scroll{border-radius:8px}.dm-bubble{border-width:2px;border-radius:10px}.dm-incoming .dm-bubble{background:#fff;color:#000;border-left-width:5px}.dm-outgoing .dm-bubble{background:#eee;color:#000;border-right-width:5px;border-color:#000}.dm-composer{background:#fff}.dm-composer button{background:#000;color:#fff}}
+
+
+/* DM social extras: keyboard-friendly, monochrome-safe reactions and typing status. */
+.dm-reaction-bar{display:flex;flex-wrap:wrap;gap:3px;margin-top:6px}
+.dm-react{margin:0;padding:2px 5px;min-width:30px;border:1px solid #888;border-radius:12px;background:transparent;color:inherit;font-size:14px;line-height:1.3}
+.dm-react:focus{outline:2px dashed currentColor;outline-offset:2px}
+.dm-reactions{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.dm-reaction{display:inline-block;padding:1px 6px;border:1px solid currentColor;border-radius:12px;font-size:13px}
+.dm-typing{min-height:20px;margin:3px 8px;font-size:14px;font-style:italic}
+@media(prefers-contrast:more){.dm-react,.dm-reaction{border-width:2px}}
+@media(monochrome),(update:slow){.dm-react{border-radius:5px;background:#fff;color:#000}.dm-reaction{border-radius:5px}}
