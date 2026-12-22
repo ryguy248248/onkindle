@@ -1,9 +1,9 @@
-const SAVE_KEY = "eink_life_save_v1";
+var SAVE_KEY = "eink_life_save_v1";
 
-const firstNames = ["Arthur", "Clara", "Julian", "Mabel", "Eleanor", "Silas", "Nora", "Jasper"];
-const lastNames = ["Pendelton", "Vance", "Mercer", "Thorne", "Sterling", "Blackwood", "Hayes"];
+var firstNames = ["Arthur", "Clara", "Julian", "Mabel", "Eleanor", "Silas", "Nora", "Jasper"];
+var lastNames = ["Pendelton", "Vance", "Mercer", "Thorne", "Sterling", "Blackwood", "Hayes"];
 
-const randomEvents = [
+var randomEvents = [
   { minAge: 1, maxAge: 5, text: "You learned how to stack wooden blocks without knocking them over.", happy: 5, smarts: 4 },
   { minAge: 6, maxAge: 12, text: "You won second place in the local spelling bee.", happy: 8, smarts: 6 },
   { minAge: 6, maxAge: 17, text: "You caught a nasty seasonal cold and stayed in bed reading.", health: -8, smarts: 3 },
@@ -13,7 +13,7 @@ const randomEvents = [
   { minAge: 25, maxAge: 80, text: "You pulled a muscle while carrying groceries.", health: -6, happy: -4 }
 ];
 
-const dilemmas = [
+var dilemmas = [
   {
     minAge: 8, maxAge: 16,
     prompt: "A classmate asks to copy your homework before class. What do you do?",
@@ -40,7 +40,18 @@ const dilemmas = [
   }
 ];
 
-let state = {};
+var state = {};
+
+function appendLogEntry(log, age, message) {
+  var entry = document.createElement("div");
+  var label = document.createElement("span");
+  entry.className = "log-entry";
+  label.className = "log-age";
+  label.appendChild(document.createTextNode("Age " + age + ":"));
+  entry.appendChild(label);
+  entry.appendChild(document.createTextNode(" " + message));
+  log.appendChild(entry);
+}
 
 function clamp(val) {
   return Math.max(0, Math.min(100, val));
@@ -54,20 +65,17 @@ function saveGame() {
 
 function loadGame() {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
+    var raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return false;
-    const parsed = JSON.parse(raw);
+    var parsed = JSON.parse(raw);
     if (!parsed || typeof parsed.age !== "number" || !Array.isArray(parsed.logs)) return false;
 
     state = parsed;
-    const log = document.getElementById("log");
+    var log = document.getElementById("log");
     log.innerHTML = "";
-    state.logs.forEach(function(item) {
-      const entry = document.createElement("div");
-      entry.className = "log-entry";
-      entry.innerHTML = '<span class="log-age">Age ' + item.age + ':</span> ' + item.text;
-      log.appendChild(entry);
-    });
+    for (var i = 0; i < state.logs.length; i++) {
+      appendLogEntry(log, state.logs[i].age, state.logs[i].text);
+    }
     log.scrollTop = log.scrollHeight;
 
     document.getElementById("choice-box").style.display = "none";
@@ -80,8 +88,8 @@ function loadGame() {
 }
 
 function resetGame() {
-  const fName = firstNames[Math.floor(Math.random() * firstNames.length)];
-  const lName = lastNames[Math.floor(Math.random() * lastNames.length)];
+  var fName = firstNames[Math.floor(Math.random() * firstNames.length)];
+  var lName = lastNames[Math.floor(Math.random() * lastNames.length)];
   state = {
     name: fName + " " + lName,
     age: 0,
@@ -105,17 +113,14 @@ function addLog(text) {
   state.logs.push({ age: state.age, text: text });
   if (state.logs.length > 100) state.logs.shift();
 
-  const log = document.getElementById("log");
-  const entry = document.createElement("div");
-  entry.className = "log-entry";
-  entry.innerHTML = '<span class="log-age">Age ' + state.age + ':</span> ' + text;
-  log.appendChild(entry);
+  var log = document.getElementById("log");
+  appendLogEntry(log, state.age, text);
   log.scrollTop = log.scrollHeight;
 }
 
 function updateUI() {
   document.getElementById("char-name").textContent = state.name;
-  let stage = "Infant";
+  var stage = "Infant";
   if (state.age >= 5) stage = "Child";
   if (state.age >= 13) stage = "Teenager";
   if (state.age >= 18) stage = "Adult";
@@ -147,7 +152,7 @@ function ageUp() {
     return;
   }
 
-  const validDilemmas = dilemmas.filter(function(d) { return state.age >= d.minAge && state.age <= d.maxAge; });
+  var validDilemmas = dilemmas.filter(function(d) { return state.age >= d.minAge && state.age <= d.maxAge; });
   if (validDilemmas.length > 0 && Math.random() < 0.35) {
     triggerDilemma(validDilemmas[Math.floor(Math.random() * validDilemmas.length)]);
     updateUI();
@@ -155,9 +160,9 @@ function ageUp() {
     return;
   }
 
-  const validEvents = randomEvents.filter(function(e) { return state.age >= e.minAge && state.age <= e.maxAge; });
+  var validEvents = randomEvents.filter(function(e) { return state.age >= e.minAge && state.age <= e.maxAge; });
   if (validEvents.length > 0) {
-    const ev = validEvents[Math.floor(Math.random() * validEvents.length)];
+    var ev = validEvents[Math.floor(Math.random() * validEvents.length)];
     applyEffects(ev);
     addLog(ev.text);
   } else {
@@ -169,9 +174,9 @@ function ageUp() {
 }
 
 function triggerDilemma(dilemma) {
-  const box = document.getElementById("choice-box");
-  const prompt = document.getElementById("choice-prompt");
-  const btnContainer = document.getElementById("choice-buttons");
+  var box = document.getElementById("choice-box");
+  var prompt = document.getElementById("choice-prompt");
+  var btnContainer = document.getElementById("choice-buttons");
 
   document.getElementById("main-controls").style.display = "none";
   box.style.display = "block";
@@ -179,7 +184,7 @@ function triggerDilemma(dilemma) {
   btnContainer.innerHTML = "";
 
   dilemma.options.forEach(function(opt) {
-    const btn = document.createElement("button");
+    var btn = document.createElement("button");
     btn.className = "choice-btn";
     btn.textContent = "\u25B8 " + opt.label;
     btn.onclick = function() {
@@ -208,7 +213,7 @@ function doActivity(type) {
     if (state.age < 14) {
       addLog("You are too young to take on odd jobs.");
     } else {
-      const pay = 25 + Math.floor(Math.random() * 50);
+      var pay = 25 + Math.floor(Math.random() * 50);
       state.bank += pay;
       state.happy = clamp(state.happy - 2);
       addLog("You picked up a quick odd job and earned $" + pay + ".");
@@ -226,11 +231,18 @@ function applyEffects(obj) {
   if (obj.bank) state.bank += obj.bank;
 }
 
-document.getElementById("btn-age").addEventListener("click", ageUp);
-document.getElementById("btn-study").addEventListener("click", function() { doActivity("study"); });
-document.getElementById("btn-exercise").addEventListener("click", function() { doActivity("exercise"); });
-document.getElementById("btn-work").addEventListener("click", function() { doActivity("work"); });
-document.getElementById("btn-reset").addEventListener("click", resetGame);
+function bindClick(id, handler) {
+  var element = document.getElementById(id);
+  if (!element) return;
+  if (element.addEventListener) element.addEventListener("click", handler, false);
+  else element.onclick = handler;
+}
+
+bindClick("btn-age", ageUp);
+bindClick("btn-study", function() { doActivity("study"); });
+bindClick("btn-exercise", function() { doActivity("exercise"); });
+bindClick("btn-work", function() { doActivity("work"); });
+bindClick("btn-reset", resetGame);
 
 if (!loadGame()) {
   resetGame();
