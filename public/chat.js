@@ -169,7 +169,7 @@
 
   var lastTypingSent = 0;
   function sendTyping() {
-    if (!input.value.replace(/^\\s+|\\s+$/g, "")) return;
+    if (!input.value.replace(/^\s+|\s+$/g, "")) return;
     if (new Date().getTime() - lastTypingSent < 1800) return;
     lastTypingSent = new Date().getTime();
     request("POST", "/api/typing", "typing=1", function () {});
