@@ -1496,6 +1496,25 @@ return page("Site updates · onkindle", html);
           return redirect(`/mail?with=${encodeURIComponent(target.username)}`);
         }
 
+        if (action === "typing" || action === "react-dm") {
+          const targetName = String(form.get("to") || withParam).trim();
+          const target = await env.DB.prepare("SELECT id FROM users WHERE lower(username) = lower(?)").bind(targetName).first<{id:string}>();
+          if (!target || target.id === user.id) return Response.json({ok:false},{status:400});
+          if (action === "typing") {
+            await env.DB.prepare("INSERT INTO dm_typing (user_id, partner_id, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id, partner_id) DO UPDATE SET updated_at = excluded.updated_at").bind(user.id,target.id,Date.now()).run();
+            return Response.json({ok:true});
+          }
+          const messageId = Number(form.get("message_id") || 0);
+          const emoji = String(form.get("emoji") || "");
+          if (!Number.isSafeInteger(messageId) || messageId < 1 || !["👍","❤️","😂","😭","🔥"].includes(emoji)) return Response.json({ok:false},{status:400});
+          const message = await env.DB.prepare("SELECT id FROM direct_messages WHERE id = ? AND ((sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?))").bind(messageId,user.id,target.id,target.id,user.id).first<{id:number}>();
+          if (!message) return Response.json({ok:false},{status:404});
+          const existing = await env.DB.prepare("SELECT emoji FROM dm_reactions WHERE message_id = ? AND user_id = ?").bind(messageId,user.id).first<{emoji:string}>();
+          if (existing?.emoji === emoji) await env.DB.prepare("DELETE FROM dm_reactions WHERE message_id = ? AND user_id = ?").bind(messageId,user.id).run();
+          else await env.DB.prepare("INSERT INTO dm_reactions (message_id,user_id,emoji,created_at) VALUES (?,?,?,?) ON CONFLICT(message_id,user_id) DO UPDATE SET emoji=excluded.emoji,created_at=excluded.created_at").bind(messageId,user.id,emoji,Date.now()).run();
+          return Response.json({ok:true});
+        }
+
         if (action === "send-dm") {
           const toName = String(form.get("to") || "").trim();
           const body = String(form.get("body") || "").trim();
