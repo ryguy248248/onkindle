@@ -1,5 +1,5 @@
 {
-  "name": "unkindle",
+  "name": "onkindle",
   "main": "src/worker.ts",
   "compatibility_date": "2026-12-11",
   "assets": {
