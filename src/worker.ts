@@ -480,6 +480,7 @@ document.addEventListener("DOMContentLoaded", function () {
             el("p", 'class="status" id="status"', "Oldest messages at the top. New messages appear at the bottom. " + el("a", 'href="/chat"', "Refresh")) +
             el("p", 'class="status online-counter"', "Online now: " + el("span", 'id="online-count"', "…"))
           ) +
+          el("p", 'class="status typing-status" id="global-typing" aria-live="polite"', "") +
           el("div", 'class="chat-scroll" id="chat-scroll"',
             el("ul", 'id="messages" class="messages" data-latest="' + latestId + '"', listHtml)
           ) +
@@ -614,6 +615,22 @@ return Response.json(
   { online: count?.count ?? 0 },
   { headers: { "cache-control": "no-store" } },
 );
+}
+if (path === "/api/typing") {
+  if (!user) return Response.json({ error: "unauthorized" }, { status: 401 });
+  if (req.method !== "GET" && req.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, POST" } });
+  const now = Date.now();
+  if (req.method === "POST") {
+    if (!isSameOrigin(req)) return new Response("Forbidden", { status: 403 });
+    await env.DB.prepare("INSERT INTO dm_typing (user_id, partner_id, updated_at) VALUES (?, '__global__', ?) ON CONFLICT(user_id, partner_id) DO UPDATE SET updated_at = excluded.updated_at")
+      .bind(user.id, now).run();
+    await env.DB.prepare("DELETE FROM dm_typing WHERE partner_id = '__global__' AND updated_at < ?").bind(now - 10000).run();
+    return Response.json({ ok: true }, { headers: { "cache-control": "no-store" } });
+  }
+  const { results } = await env.DB.prepare(
+    "SELECT u.username FROM dm_typing t JOIN users u ON u.id = t.user_id WHERE t.partner_id = '__global__' AND t.user_id != ? AND t.updated_at > ? ORDER BY t.updated_at DESC LIMIT 8"
+  ).bind(user.id, now - 7000).all<{ username: string }>();
+  return Response.json({ typing: results.map((row) => row.username) }, { headers: { "cache-control": "no-store" } });
 }
 if (path === "/api/messages") {
 const wantsJson = (req.headers.get("accept") || "").includes("application/json");
