@@ -79,7 +79,7 @@ function loadGame() {
     log.scrollTop = log.scrollHeight;
 
     document.getElementById("choice-box").style.display = "none";
-    document.getElementById("main-controls").style.display = "grid";
+    document.getElementById("main-controls").style.display = "";
     updateUI();
     return true;
   } catch (e) {
@@ -103,7 +103,7 @@ function resetGame() {
   };
   document.getElementById("log").innerHTML = "";
   document.getElementById("choice-box").style.display = "none";
-  document.getElementById("main-controls").style.display = "grid";
+  document.getElementById("main-controls").style.display = "";
   addLog("You were born as " + state.name + ".");
   updateUI();
   saveGame();
@@ -191,7 +191,7 @@ function triggerDilemma(dilemma) {
       applyEffects(opt);
       addLog(opt.result);
       box.style.display = "none";
-      document.getElementById("main-controls").style.display = "grid";
+      document.getElementById("main-controls").style.display = "";
       updateUI();
       saveGame();
     };
