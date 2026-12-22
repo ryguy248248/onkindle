@@ -1,0 +1,23 @@
+name: E-Ink compatibility checks
+
+on:
+  push:
+    branches:
+      - main
+      - eink-responsive-audit
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  compatibility:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Run compatibility regression checks
+        run: npm test
