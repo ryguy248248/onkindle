@@ -1,4 +1,5 @@
 var SAVE_KEY = "eink_life_save_v1";
+var LEADERBOARD_KEY = "eink_life_dates_leaderboard_v1";
 
 var firstNames = ["Arthur", "Clara", "Julian", "Mabel", "Eleanor", "Silas", "Nora", "Jasper"];
 var lastNames = ["Pendelton", "Vance", "Mercer", "Thorne", "Sterling", "Blackwood", "Hayes"];
@@ -99,6 +100,7 @@ function loadGame() {
     if (typeof state.relationship !== "number") state.relationship = 0;
     if (typeof state.committed !== "boolean") state.committed = false;
     if (typeof state.married !== "boolean") state.married = false;
+    if (typeof state.dates !== "number") state.dates = 0;
     var log = document.getElementById("log");
     log.innerHTML = "";
     for (var i = 0; i < state.logs.length; i++) {
@@ -115,7 +117,48 @@ function loadGame() {
   }
 }
 
+
+function readDateLeaderboard() {
+  try {
+    var saved = JSON.parse(localStorage.getItem(LEADERBOARD_KEY) || "[]");
+    return isArray(saved) ? saved : [];
+  } catch (e) { return []; }
+}
+
+function archiveCurrentLife() {
+  if (!state || typeof state.age !== "number" || !state.name || state.age === 0) return;
+  var board = readDateLeaderboard();
+  board.push({ name: state.name, dates: Number(state.dates) || 0, age: state.age });
+  board.sort(function(a, b) { return b.dates - a.dates; });
+  board = board.slice(0, 10);
+  try { localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(board)); } catch (e) {}
+}
+
+function renderDateLeaderboard() {
+  var list = document.getElementById("date-leaderboard");
+  if (!list) return;
+  while (list.firstChild) list.removeChild(list.firstChild);
+  var board = readDateLeaderboard();
+  if (state && state.name) {
+    board.push({ name: state.name + " (Current)", dates: Number(state.dates) || 0, age: state.age || 0 });
+  }
+  board.sort(function(a, b) { return b.dates - a.dates; });
+  board = board.slice(0, 10);
+  if (!board.length) {
+    var empty = document.createElement("li");
+    empty.appendChild(document.createTextNode("No lives recorded yet. Finish a life to save its score."));
+    list.appendChild(empty);
+    return;
+  }
+  for (var i = 0; i < board.length; i++) {
+    var item = document.createElement("li");
+    item.appendChild(document.createTextNode("#" + (i + 1) + " " + board[i].name + " — " + board[i].dates + " date" + (board[i].dates === 1 ? "" : "s")));
+    list.appendChild(item);
+  }
+}
+
 function resetGame() {
+  archiveCurrentLife();
   var fName = firstNames[Math.floor(Math.random() * firstNames.length)];
   var lName = lastNames[Math.floor(Math.random() * lastNames.length)];
   state = {
@@ -136,6 +179,7 @@ function resetGame() {
     relationship: 0,
     committed: false,
     married: false,
+    dates: 0,
     logs: []
   };
   document.getElementById("log").innerHTML = "";
@@ -169,7 +213,8 @@ function updateUI() {
   var extras = document.getElementById("life-extras");
   if (extras) extras.textContent = "Home: " + (state.homeLevel ? "Level " + state.homeLevel : "None") + " · Pet: " + (state.pet ? "Yes" : "No") + " · Career: " + (state.jobLevel ? "Level " + state.jobLevel : "Starter") + " · Trips: " + state.trips;
   var social = document.getElementById("relationship-display");
-  if (social) social.textContent = "Social: " + (state.partner ? state.partner + (state.married ? " (Married)" : state.committed ? " (Partner)" : " (Dating)") : "No partner") + " · Friends: " + state.friends;
+  if (social) social.textContent = "Social: " + (state.partner ? state.partner + (state.married ? " (Married)" : state.committed ? " (Partner)" : " (Dating)") : "No partner") + " · Friends: " + state.friends + " · Dates: " + (state.dates || 0);
+  renderDateLeaderboard();
 
   ["happy", "health", "smarts", "looks"].forEach(function(stat) {
     document.getElementById("val-" + stat).textContent = state[stat];
@@ -297,7 +342,7 @@ function doActivity(type) {
     if (state.age < 16) addLog("You can start going on dates when you are 16.");
     else if (!state.partner) addLog("Meet someone first before planning a date.");
     else if (state.married) addLog("You planned a lovely day together with your spouse.");
-    else { state.relationship = Math.min(100, state.relationship + 20); state.happy = clamp(state.happy + 10); addLog("You and " + state.partner + " went on a fun, thoughtful date. Your bond grew stronger."); }
+    else { state.relationship = Math.min(100, state.relationship + 20); state.dates = (state.dates || 0) + 1; state.happy = clamp(state.happy + 10); addLog("You and " + state.partner + " went on a fun, thoughtful date. Your bond grew stronger."); }
   } else if (type === "commit") {
     if (state.age < 16) addLog("You can make a relationship official when you are 16.");
     else if (!state.partner) addLog("Meet someone first.");
