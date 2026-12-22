@@ -34,12 +34,22 @@
   function readText(node) {
     if (typeof node.textContent === "string") return node.textContent;
     if (typeof node.innerText === "string") return node.innerText;
-    return "";
+    var value = "";
+    for (var i = 0; i < node.childNodes.length; i++) {
+      var child = node.childNodes[i];
+      if (child.nodeType === 3 || child.nodeType === 4) value += child.nodeValue;
+      else value += readText(child);
+    }
+    return value;
   }
 
   function writeText(node, value) {
     if (typeof node.textContent === "string") node.textContent = value;
-    else node.innerText = value;
+    else if (typeof node.innerText === "string") node.innerText = value;
+    else {
+      while (node.firstChild) node.removeChild(node.firstChild);
+      node.appendChild(document.createTextNode(value));
+    }
   }
 
   function setStatus(text) {
