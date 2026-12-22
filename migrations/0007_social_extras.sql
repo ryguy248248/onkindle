@@ -25,3 +25,11 @@ CREATE TABLE IF NOT EXISTS notification_preferences (
   guestbook INTEGER NOT NULL DEFAULT 1,
   updates INTEGER NOT NULL DEFAULT 1
 );
+
+CREATE TABLE IF NOT EXISTS dm_pins (
+  user_id TEXT NOT NULL,
+  partner_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, partner_id)
+);
+CREATE INDEX IF NOT EXISTS idx_dm_pins_user ON dm_pins(user_id, created_at);
