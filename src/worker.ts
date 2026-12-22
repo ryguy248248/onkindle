@@ -211,14 +211,16 @@ function loginPage(url: URL): Response {
 
 async function recentMessages(env: Env, after = 0) {
   const { results } = await env.DB.prepare(
-    "SELECT m.id, m.author, m.body, m.created_at, p.avatar, u.roles FROM messages m LEFT JOIN profiles p ON m.user_id = p.user_id LEFT JOIN users u ON m.user_id = u.id WHERE m.id > ? ORDER BY m.id DESC LIMIT 50"
-  ).bind(after).all<{ id: number; author: string; body: string; created_at: number; avatar: string | null; roles: string | null }>();
+    "SELECT m.id, m.author, m.body, m.created_at, p.avatar, p.chat_font, p.chat_shade, u.roles FROM messages m LEFT JOIN profiles p ON m.user_id = p.user_id LEFT JOIN users u ON m.user_id = u.id WHERE m.id > ? ORDER BY m.id DESC LIMIT 50"
+  ).bind(after).all<{ id: number; author: string; body: string; created_at: number; avatar: string | null; chat_font: string | null; chat_shade: string | null; roles: string | null }>();
   return results.map((r) => ({
     id: r.id,
     author: r.author,
     body: r.body,
     createdAt: new Date(r.created_at),
     avatar: r.avatar ?? null,
+    chatFont: r.chat_font ?? "georgia",
+    chatShade: r.chat_shade ?? "ink",
     roles: JSON.parse(r.roles || "[]") as string[],
   })).reverse();
 }
@@ -304,7 +306,7 @@ export default {
       if (!user) return loginPage(url);
       const [recent, profileRow] = await Promise.all([
         recentMessages(env),
-        env.DB.prepare("SELECT avatar FROM profiles WHERE user_id = ?").bind(user.id).first<{ avatar: string }>(),
+        env.DB.prepare("SELECT avatar, chat_font, chat_shade FROM profiles WHERE user_id = ?").bind(user.id).first<{ avatar: string; chat_font: string | null; chat_shade: string | null }>(),
       ]);    const unreadRow = await env.DB.prepare(
       "SELECT COUNT(*) AS cnt FROM direct_messages WHERE recipient_id = ? AND is_read = 0"
     )
@@ -313,6 +315,8 @@ export default {
     const unreadCount = unreadRow?.cnt || 0;
     const mailLabel = unreadCount > 0 ? `Mail (${unreadCount})` : "Mail";
 
+      const fontOptionsHtml = "<option value=\"georgia\" selected>Georgia</option><option value=\"arial\">Arial</option><option value=\"verdana\">Verdana</option><option value=\"times\">Times New Roman</option><option value=\"courier\">Courier New</option>".replace('value="georgia"', 'value="georgia"' + (profileRow?.chat_font === "georgia" || !profileRow?.chat_font ? ' selected' : '')).replace('value="arial"', 'value="arial"' + (profileRow?.chat_font === "arial" ? ' selected' : '')).replace('value="verdana"', 'value="verdana"' + (profileRow?.chat_font === "verdana" ? ' selected' : '')).replace('value="times"', 'value="times"' + (profileRow?.chat_font === "times" ? ' selected' : '')).replace('value="courier"', 'value="courier"' + (profileRow?.chat_font === "courier" ? ' selected' : ''));
+      const shadeOptionsHtml = "<option value=\"ink\" selected>Ink</option><option value=\"charcoal\">Charcoal</option><option value=\"slate\">Slate</option><option value=\"gray\">Gray</option>".replace('value="ink"', 'value="ink"' + (profileRow?.chat_shade === "ink" || !profileRow?.chat_shade ? ' selected' : '')).replace('value="charcoal"', 'value="charcoal"' + (profileRow?.chat_shade === "charcoal" ? ' selected' : '')).replace('value="slate"', 'value="slate"' + (profileRow?.chat_shade === "slate" ? ' selected' : '')).replace('value="gray"', 'value="gray"' + (profileRow?.chat_shade === "gray" ? ' selected' : ''));
       const latestId = recent.length ? recent[recent.length - 1].id : 0;
       const roles = namedRoles(user.roles);
       const roleBadges = roles.map((role) => el("span", 'class="role-badge"', role)).join(" ");
@@ -331,7 +335,15 @@ export default {
 
               el("form", 'method="post" action="/auth/logout" class="inline"', el("button", 'type="submit" class="link"', "Log out"))
             ) +
-            el("p", 'class="chat-links"', el("a", 'href="/mail"', mailLabel) + " · " + el("a", 'href="/members"', "Members") + " · " + el("a", 'href="/neighborhood"', "Neighborhood") + " · " + el("a", 'href="/eink-life.html"', "Life Sim") + " · " + el("a", 'href="/tic-tac-toe.html"', "Tic Tac Toe") + " · " + el("a", 'href="/cookies"', "Cookies") + " · " + el("a", 'href="/updates"', "Site updates") + " · " + el("a", 'href="/suggestions"', "Suggestions") + " · " + el("a", 'href="/report"', "Report") + (modLink ? " · " + modLink : ""))
+            el("p", 'class="chat-links"', el("a", 'href="/mail"', mailLabel) + " · " + el("a", 'href="/members"', "Members") + " · " + el("a", 'href="/neighborhood"', "Neighborhood") + " · " + el("a", 'href="/eink-life.html"', "Life Sim") + " · " + el("a", 'href="/tic-tac-toe.html"', "Tic Tac Toe") + " · " + el("a", 'href="/cookies"', "Cookies") + " · " + el("a", 'href="/updates"', "Site updates") + " · " + el("a", 'href="/suggestions"', "Suggestions") + " · " + el("a", 'href="/report"', "Report") + (modLink ? " · " + modLink : "")) +
+            el("details", 'class="chat-message-settings"',
+            el("summary", "", "Customize my message style") +
+            el("form", 'method="post" action="/api/chat-appearance"',
+              el("label", 'for="chat-font"', "Font for your messages") +
+              el("select", 'id="chat-font" name="font"', fontOptionsHtml) +
+              el("label", 'for="chat-shade"', "Message shade") +
+              el("select", 'id="chat-shade" name="shade"', shadeOptionsHtml) +
+              el("button", 'type="submit"', "Save chat style")))
 
 
           
@@ -446,6 +458,20 @@ export default {
      
 
 return page("Chat · onkindle", html, head, "chat-wrap");
+}
+if (path === "/api/chat-appearance") {
+  if (!user) return new Response("Unauthorized", { status: 401 });
+  if (req.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { Allow: "POST" } });
+  if (!isSameOrigin(req)) return new Response("Forbidden", { status: 403 });
+  const form = await req.formData();
+  const font = String(form.get("font") || "");
+  const shade = String(form.get("shade") || "");
+  if (["georgia", "arial", "verdana", "times", "courier"].indexOf(font) === -1 ||
+      ["ink", "charcoal", "slate", "gray"].indexOf(shade) === -1) return redirect("/?n=forbidden");
+  await env.DB.prepare(
+    "INSERT INTO profiles (user_id, avatar, chat_font, chat_shade) VALUES (?, '', ?, ?) ON CONFLICT(user_id) DO UPDATE SET chat_font = excluded.chat_font, chat_shade = excluded.chat_shade"
+  ).bind(user.id, font, shade).run();
+  return redirect("/");
 }
 if (path === "/api/online") {
 if (!user) return Response.json({ error: "unauthorized" }, { status: 401 });
