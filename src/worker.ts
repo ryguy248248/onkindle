@@ -1556,23 +1556,19 @@ return page("Site updates · onkindle", html);
           .all<{ id: number; sender_name: string; body: string; created_at: number }>();
 
         const ordered = thread.reverse();
-
+        const { results: reactionRows } = await env.DB.prepare("SELECT r.message_id, r.emoji, r.user_id, u.username FROM dm_reactions r JOIN users u ON u.id = r.user_id JOIN direct_messages d ON d.id = r.message_id WHERE (d.sender_id = ? AND d.recipient_id = ?) OR (d.sender_id = ? AND d.recipient_id = ?)").bind(user.id, partner.id, partner.id, user.id).all<{message_id:number;emoji:string;user_id:string;username:string}>();
+        const reactionsByMessage = new Map<number, Array<{emoji:string;username:string;mine:boolean}>>();
+        for (const reaction of reactionRows) { const list = reactionsByMessage.get(reaction.message_id) || []; list.push({emoji:reaction.emoji,username:reaction.username,mine:reaction.user_id===user.id}); reactionsByMessage.set(reaction.message_id,list); }
+        const { results: typingRows } = await env.DB.prepare("SELECT user_id FROM dm_typing WHERE user_id = ? AND partner_id = ? AND updated_at > ?").bind(partner.id,user.id,Date.now()-7000).all<{user_id:string}>();
         if (url.searchParams.get("json") === "1") {
-          return Response.json({
-            messages: ordered.map((m) => ({
-              id: m.id,
-              sender: m.sender_name,
-              body: m.body,
-              when: updateDate(m.created_at),
-            })),
-          });
+          return Response.json({messages:ordered.map((m)=>({id:m.id,sender:m.sender_name,body:m.body,when:updateDate(m.created_at),reactions:reactionsByMessage.get(m.id)||[]})),typing:typingRows.length>0},{headers:{"cache-control":"no-store"}});
         }
 
         const msgListHtml = ordered.length
           ? ordered
               .map(
                 (m) =>
-                  `<li class="dm-bubble-row ${m.sender_name === user.username ? "dm-outgoing" : "dm-incoming"}" data-id="${m.id}"><div class="dm-bubble"><div class="dm-bubble-meta"><a href="/u/${encodeURIComponent(m.sender_name)}">${escapeHtml(m.sender_name)}</a><time>${escapeHtml(updateDate(m.created_at))}</time></div><div class="dm-bubble-text">${escapeHtml(m.body)}</div></div></li>`
+                  `<li class="dm-bubble-row ${m.sender_name === user.username ? "dm-outgoing" : "dm-incoming"}" data-id="${m.id}"><div class="dm-bubble"><div class="dm-bubble-meta"><a href="/u/${encodeURIComponent(m.sender_name)}">${escapeHtml(m.sender_name)}</a><time>${escapeHtml(updateDate(m.created_at))}</time></div><div class="dm-bubble-text">${escapeHtml(m.body)}</div><div class="dm-reaction-bar">${["👍","❤️","😂","😭","🔥"].map((emoji) => '<button type="button" class="dm-react" data-message="' + m.id + '" data-emoji="' + emoji + '">' + emoji + '</button>').join("")}</div><div class="dm-reactions">${(reactionsByMessage.get(m.id)||[]).map((x)=>'<span class="dm-reaction" title="'+escapeHtml(x.username)+'">'+x.emoji+'</span>').join("")}</div></div></li>`
               )
               .join("")
           : '<li class="empty" id="dm-empty">No messages yet. Say hi!</li>';
