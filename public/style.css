@@ -235,3 +235,20 @@ button.pixel:focus { outline: 2px dashed #000; outline-offset: -3px; box-shadow:
   .chat-page .send-controls button { width: 100%; }
   .chat-page .msg { padding: 8px; }
 }
+
+
+/* Final compatibility overrides: keep layouts usable on short and narrow e-reader screens. */
+.chat-page { min-height: 0; }
+.chat-page .chat-scroll { min-height: 0; max-height: 58vh; }
+.pixel-grid { max-width: 100%; }
+button.pixel { touch-action: manipulation; }
+@media (max-width: 640px) {
+  .chat-page .chat-scroll { height: 52vh; min-height: 120px; max-height: 52vh; }
+}
+@media (max-height: 650px) {
+  .chat-page .chat-scroll { height: 42vh; min-height: 100px; max-height: 42vh; }
+}
+@media (max-width: 380px) {
+  .controls { display: block; }
+  .controls button { display: block; width: 100%; margin-right: 0; }
+}
