@@ -5,151 +5,58 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>E-Ink Life Simulator</title>
 <style>
-  :root {
-    --paper: #f2f1ec;
-    --ink: #1a1a1a;
-    --muted: #555550;
-    --border: #1a1a1a;
-  }
-
-  * {
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
-    transition: none !important;
-    animation: none !important;
-  }
-
+  * { box-sizing: border-box; }
   body {
-    background-color: var(--paper);
-    color: var(--ink);
-    font-family: "Georgia", "Times New Roman", serif;
-    line-height: 1.5;
-    padding: 16px;
-    max-width: 600px;
-    margin: 0 auto;
-    border: 2px solid var(--border);
+    background: #fff; color: #000;
+    font-family: Georgia, "Times New Roman", serif;
+    line-height: 1.5; padding: 12px; max-width: 600px;
+    margin: 0 auto; border: 2px solid #000;
   }
-
-  header {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    border-bottom: 2px solid var(--border);
-    padding-bottom: 8px;
-    margin-bottom: 12px;
-  }
-
-  header h1 {
-    font-size: 1.25rem;
-    letter-spacing: 0.5px;
-    text-transform: uppercase;
-  }
-
-  #bank-display {
-    font-family: monospace;
-    font-size: 1rem;
-    font-weight: bold;
-  }
-
+  header { display: block; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px; }
+  header h1 { font-size: 1.25rem; letter-spacing: 0.5px; text-transform: uppercase; }
+  #bank-display { font-family: monospace; font-size: 1rem; font-weight: bold; margin-top: 4px; }
   #log {
-    height: 260px;
-    overflow-y: auto;
-    border: 1px solid var(--border);
-    padding: 10px;
-    margin-bottom: 12px;
-    background-color: #f7f6f2;
-    font-size: 0.95rem;
+    height: auto; max-height: 260px; overflow-y: auto;
+    border: 1px solid #000; padding: 10px; margin-bottom: 12px;
+    background: #fff; font-size: 0.95rem;
   }
-
-  .log-entry {
-    margin-bottom: 10px;
-    padding-bottom: 8px;
-    border-bottom: 1px dashed var(--muted);
-  }
-
-  .log-age {
-    font-weight: bold;
-    font-family: monospace;
-    text-transform: uppercase;
-  }
-
-  #choice-box {
-    border: 2px solid var(--border);
-    padding: 10px;
-    margin-bottom: 12px;
-    display: none;
-    background: var(--paper);
-  }
-
-  #choice-prompt {
-    font-weight: bold;
-    margin-bottom: 8px;
-  }
-
-  .stats-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    margin-bottom: 14px;
-    font-family: monospace;
-    font-size: 0.85rem;
-  }
-
+  .log-entry { margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px dashed #555; }
+  .log-age { font-weight: bold; font-family: monospace; text-transform: uppercase; }
+  #choice-box { border: 2px solid #000; padding: 10px; margin-bottom: 12px; display: none; background: #fff; }
+  #choice-prompt { font-weight: bold; margin-bottom: 8px; }
+  .stats-grid { display: block; margin-bottom: 14px; }
   .stat-row {
-    border: 1px solid var(--border);
-    padding: 4px 6px;
+    display: inline-block; vertical-align: top; width: 48%;
+    border: 1px solid #000; padding: 6px; margin: 0 1% 8px 0;
+    font-family: monospace; font-size: 0.85rem;
   }
-
-  .stat-bar {
-    height: 8px;
-    border: 1px solid var(--border);
-    margin-top: 3px;
-    background: var(--paper);
-  }
-
-  .stat-fill {
-    height: 100%;
-    background: var(--ink);
-  }
-
-  .controls {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-  }
-
+  .stat-bar { height: 8px; border: 1px solid #000; margin-top: 3px; background: #fff; }
+  .stat-fill { height: 100%; background: #000; }
+  .controls { display: block; }
   button {
-    background-color: var(--paper);
-    color: var(--ink);
-    border: 2px solid var(--border);
-    padding: 10px;
-    font-family: monospace;
-    font-size: 0.95rem;
-    font-weight: bold;
-    cursor: pointer;
-    text-transform: uppercase;
+    display: inline-block; vertical-align: top; width: 48%;
+    background: #fff; color: #000; border: 2px solid #000;
+    padding: 10px 6px; margin: 0 1% 8px 0;
+    font-family: monospace; font-size: 0.95rem;
+    font-weight: bold; cursor: pointer; text-transform: uppercase;
   }
-
-  button:active {
-    background-color: var(--ink);
-    color: var(--paper);
-  }
-
-  button.primary {
-    grid-column: span 2;
-    font-size: 1.05rem;
-    padding: 12px;
-  }
-
+  button:active { background: #000; color: #fff; }
+  button.primary { width: 98%; font-size: 1.05rem; padding: 12px 6px; }
   .choice-btn {
-    display: block;
-    width: 100%;
-    text-align: left;
-    margin-bottom: 6px;
-    text-transform: none;
-    font-family: "Georgia", serif;
-    font-weight: normal;
+    display: block; width: 100%; text-align: left; margin: 0 0 6px;
+    text-transform: none; font-family: Georgia, serif; font-weight: normal;
+  }
+  @supports (display: grid) {
+    .stats-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .stat-row { display: block; width: auto; margin: 0; }
+    .controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .controls button { width: auto; margin: 0; }
+    .controls button.primary { grid-column: 1 / -1; }
+  }
+  @media (max-width: 380px) {
+    body { padding: 8px; }
+    .stat-row, button { width: 100%; margin-right: 0; }
+    button.primary { width: 100%; }
   }
 </style>
 </head>
