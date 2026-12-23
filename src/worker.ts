@@ -2158,7 +2158,11 @@ if (!target || target.id === user.id) return redirect("/moderation?n=locked");
 const targetRoles: string[] = JSON.parse(target.roles || "[]");
 const updatedRoles = replaceManagedRoles(targetRoles, form.getAll("role").filter((role) => role !== ""));
 if (!updatedRoles) return redirect("/moderation?n=invalid");
-await env.DB.prepare("UPDATE users SET roles = ? WHERE id = ?").bind(JSON.stringify(updatedRoles), target.id).run();
+const customLabel = String(form.get("custom_role") || "").trim().replace(/\\s+/g, " ").slice(0, 24);
+if (/[<>]/.test(customLabel)) return redirect("/moderation?n=invalid");
+const preserved = updatedRoles.filter((role) => !role.startsWith("custom:"));
+if (customLabel) preserved.push("custom:" + customLabel);
+await env.DB.prepare("UPDATE users SET roles = ? WHERE id = ?").bind(JSON.stringify(preserved), target.id).run();
 return redirect("/moderation?n=saved");
 }
 
@@ -2247,13 +2251,16 @@ return el("li", "", heading + badges + " " + el("span", 'class="hint"', "Higher-
 }
 let roleForm = "";
 if (isOwner(user.roles)) {
-const roleOptions = [el("option", 'value=""' + (accRoles.length === 0 ? " selected" : ""), "Member")].concat(
-managedRoles.map((role) => el("option", 'value="' + role + '"' + (accRoles.includes(role) ? " selected" : ""), roleLabels[role]))
+const customRole = accRoles.find((role) => role.startsWith("custom:"))?.slice(7) || "";
+const builtInRoles = accRoles.filter((role) => !role.startsWith("custom:"));
+const roleOptions = [el("option", 'value=""' + (builtInRoles.length === 0 ? " selected" : ""), "Member")].concat(
+managedRoles.map((role) => el("option", 'value="' + role + '"' + (builtInRoles.includes(role) ? " selected" : ""), roleLabels[role]))
 ).join("");
 roleForm = el("form", 'method="post" action="/moderation" class="role-form"',
 voidEl("input", 'type="hidden" name="action" value="roles"') +
 voidEl("input", 'type="hidden" name="account" value="' + escapeHtml(acc.id) + '"') +
-el("label", "", "Role " + el("select", 'name="role"', roleOptions)) +
+el("label", "", "Staff role " + el("select", 'name="role"', roleOptions)) +
+el("label", "", "Custom role " + voidEl("input", 'type="text" name="custom_role" maxlength="24" value="' + escapeHtml(customRole) + '" placeholder="e.g. VIP, Artist, Tester"')) +
 el("button", 'type="submit"', "Save roles")
 );
 }
