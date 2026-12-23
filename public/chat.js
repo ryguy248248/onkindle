@@ -18,6 +18,7 @@
   var ERRORS = {
     "empty": "Type a message first.",
     "too-long": "Messages can be up to 500 characters.",
+    "not-editable": "You can only edit your own recent messages.",
     "slow-down": "Wait a few seconds between messages.",
     "unauthorized": "You were logged out. Refresh to log in again."
   };
@@ -118,6 +119,34 @@
     e = e || window.event;
     var targetEl = e.target || e.srcElement;
     while (targetEl && targetEl !== list) {
+      if (targetEl.className && targetEl.className.indexOf("edit-message-btn") !== -1) {
+        var item = targetEl.parentNode;
+        var bodyNode = findByClass(item, "text");
+        if (!bodyNode || findByClass(item, "edit-message-form")) return false;
+        var editor = document.createElement("form");
+        editor.className = "edit-message-form";
+        var field = document.createElement("textarea");
+        field.maxLength = 500;
+        field.value = readText(bodyNode);
+        var save = document.createElement("button");
+        save.type = "submit";
+        writeText(save, "Save");
+        var cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.className = "link";
+        writeText(cancel, "Cancel");
+        editor.appendChild(field); editor.appendChild(save); editor.appendChild(cancel); item.appendChild(editor);
+        bodyNode.style.display = "none";
+        cancel.onclick = function () { item.removeChild(editor); bodyNode.style.display = ""; };
+        editor.onsubmit = function () {
+          request("POST", "/api/messages/edit", "id=" + encodeURIComponent(item.getAttribute("data-id")) + "&body=" + encodeURIComponent(field.value), function (code, data) {
+            if (code === 200 && data && data.ok) poll();
+            else setStatus((data && ERRORS[data.error]) || "Could not edit that message.");
+          });
+          return false;
+        };
+        field.focus(); return false;
+      }
       if (targetEl.className && targetEl.className.indexOf("reply-btn") !== -1) {
         var toUser = targetEl.getAttribute("data-reply-to") || "";
         var snip = targetEl.getAttribute("data-reply-snip") || "";
@@ -150,7 +179,7 @@
   function poll() {
     if (polling) return;
     polling = true;
-    request("GET", "/api/messages?after=" + latest + "&t=" + new Date().getTime(), null, function (code, data) {
+    request("GET", "/api/messages?after=0&t=" + new Date().getTime(), null, function (code, data) {
       polling = false;
       if (code === 401) { setStatus(ERRORS.unauthorized); return; }
       if (code !== 200 || !data) { setStatus("Connection lost. Retrying..."); return; }
@@ -158,7 +187,7 @@
         var followLatest = isAtBottom();
         var empty = document.getElementById("empty");
         if (empty) empty.parentNode.removeChild(empty);
-        list.innerHTML = list.innerHTML + data.html;
+        list.innerHTML = data.html;
         enhanceMessages();
         latest = data.latest;
         if (followLatest) scrollToBottom();
