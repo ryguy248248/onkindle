@@ -446,7 +446,6 @@ html[data-home-theme="minimal"] { --home-text:#242424; --home-muted:#666; --home
 .chat-page .composer-hint{display:none}
 .chat-page .chat-livebar{margin:5px 0}
 .chat-page .chat-livebar .status{font-size:13px}
-.chat-page .chat-livebar .online-counter{display:none}
 .chat-page .typing-status{min-height:18px;font-size:13px;margin:2px 8px}
 @media(max-width:640px){.chat-page .chat-header .bar{display:block}.chat-page .chat-header .bar>span,.chat-page .chat-header .bar>form{display:inline-block;margin:4px 6px 4px 0}.chat-page .chat-links{gap:4px}.chat-page .chat-links a{font-size:13px;padding:6px}.chat-page .chat-composer{position:sticky;bottom:0;z-index:3}.chat-page .chat-composer .send-controls{display:flex}.chat-page .chat-composer .send-controls input{display:block;width:auto;margin:0}.chat-page .chat-composer .send-controls button{display:inline-block;width:auto}}
 @media(monochrome),(update:slow){.chat-page .msg .text{background:#fff;border:2px solid #000}.chat-page .chat-composer{background:#fff}}
