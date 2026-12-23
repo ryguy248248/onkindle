@@ -679,8 +679,23 @@ if (path === "/friends") {
     }
     if (action === "request") {
       const existing = await env.DB.prepare("SELECT 1 AS yes FROM friendships WHERE user_id = ? AND friend_id = ?").bind(user.id, target.id).first();
+      const reciprocal = await env.DB.prepare("SELECT 1 AS yes FROM friend_requests WHERE requester_id = ? AND recipient_id = ?").bind(target.id, user.id).first();
+      if (!existing && reciprocal) {
+        const now = Date.now();
+        await env.DB.prepare("INSERT OR IGNORE INTO friendships (user_id, friend_id, created_at) VALUES (?, ?, ?)").bind(user.id, target.id, now).run();
+        await env.DB.prepare("INSERT OR IGNORE INTO friendships (user_id, friend_id, created_at) VALUES (?, ?, ?)").bind(target.id, user.id, now).run();
+        await env.DB.prepare("INSERT OR IGNORE INTO user_follows (follower_id, followed_id, created_at) VALUES (?, ?, ?)").bind(user.id, target.id, now).run();
+        await env.DB.prepare("INSERT OR IGNORE INTO user_follows (follower_id, followed_id, created_at) VALUES (?, ?, ?)").bind(target.id, user.id, now).run();
+        await env.DB.prepare("DELETE FROM friend_requests WHERE requester_id = ? AND recipient_id = ?").bind(target.id, user.id).run();
+        await env.DB.prepare("DELETE FROM friend_requests WHERE requester_id = ? AND recipient_id = ?").bind(user.id, target.id).run();
+        return redirect("/friends?n=accepted");
+      }
       if (!existing) await env.DB.prepare("INSERT OR IGNORE INTO friend_requests (requester_id, recipient_id, created_at) VALUES (?, ?, ?)").bind(user.id, target.id, Date.now()).run();
       return redirect("/friends?n=requested");
+    }
+    if (action === "cancel-request") {
+      await env.DB.prepare("DELETE FROM friend_requests WHERE requester_id = ? AND recipient_id = ?").bind(user.id, target.id).run();
+      return redirect("/friends?n=cancelled");
     }
     if (action === "accept" || action === "decline") {
       const pending = await env.DB.prepare("SELECT requester_id FROM friend_requests WHERE requester_id = ? AND recipient_id = ?").bind(target.id, user.id).first();
@@ -708,6 +723,7 @@ if (path === "/friends") {
     : n === "accepted" ? notice("Friend request accepted.")
     : n === "declined" ? notice("Friend request declined.")
     : n === "removed" ? notice("Friend removed.")
+    : n === "cancelled" ? notice("Friend request cancelled.")
     : n === "missing" ? notice("That member could not be found, or the request is no longer available.", "error") : "";
   const [friends, following, followers, incoming, outgoing] = await Promise.all([
     env.DB.prepare("SELECT u.username FROM friendships f JOIN users u ON u.id = f.friend_id WHERE f.user_id = ? ORDER BY lower(u.username)").bind(user.id).all<{ username: string }>(),
@@ -732,7 +748,9 @@ if (path === "/friends") {
     feedback +
     '<form method="post" action="/friends" class="update-form"><label>Member username <input name="username" type="text" maxlength="20" placeholder="Enter a username" required></label><div class="pixel-actions"><button name="action" value="follow" type="submit">Follow</button><button name="action" value="request" type="submit" class="secondary">Add friend</button><button name="action" value="unfollow" type="submit" class="secondary">Unfollow</button></div></form>' +
     el("h3", 'class="role-directory"', "Friend requests") + incomingHtml +
-    el("h3", 'class="role-directory"', "Sent requests") + memberLinks(outgoing.results) +
+    el("h3", 'class="role-directory"', "Sent requests") + (outgoing.results.length
+      ? '<ul class="update-list">' + outgoing.results.map((row) => '<li><a href="/u/' + encodeURIComponent(row.username) + '">' + escapeHtml(row.username) + '</a><form method="post" action="/friends" class="inline"><input type="hidden" name="username" value="' + escapeHtml(row.username) + '"><button name="action" value="cancel-request" type="submit" class="link">Cancel request</button></form></li>').join("") + '</ul>'
+      : '<p class="hint">No sent requests.</p>') +
     el("h3", 'class="role-directory"', "Friends (" + friends.results.length + ")") + friendsHtml +
     el("h3", 'class="role-directory"', "Following (" + following.results.length + ")") + memberLinks(following.results) +
     el("h3", 'class="role-directory"', "Followers (" + followers.results.length + ")") + memberLinks(followers.results);
