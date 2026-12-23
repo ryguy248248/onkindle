@@ -425,3 +425,28 @@ html[data-home-theme="minimal"] { --home-text:#242424; --home-muted:#666; --home
 .edit-message-form { margin-top: 8px; }
 .edit-message-form textarea { min-height: 72px; font: inherit; font-size: 16px; }
 .edit-message-form button { margin: 6px 8px 0 0; padding: 6px 12px; font-size: 15px; }
+
+
+/* Global Chat refreshed compact layout, retaining the existing navigation and controls. */
+.chat-page .chat-header{padding:10px 12px;margin-bottom:8px;background:#fff}
+.chat-page .chat-header:before{content:"Global Chat";display:block;font-size:23px;font-weight:800;margin:0 0 5px}
+.chat-page .chat-header .bar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 8px}
+.chat-page .chat-header .bar>span{font-size:13px}
+.chat-page .chat-links{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:7px 0 0}
+.chat-page .chat-links a,.chat-page .chat-message-settings>summary{display:inline-block;padding:7px 10px;border:2px solid #000;background:#fff;color:#000;font-weight:700;text-decoration:none}
+.chat-page .chat-message-settings{margin-top:7px}
+.chat-page .chat-scroll{border:0;background:#fff}
+.chat-page .msg{border:0;border-left:0;padding:5px 8px;margin:7px 0}
+.chat-page .msg .text{display:inline-block;max-width:min(680px,90%);padding:8px 11px;border:2px solid #000;border-radius:9px;background:#f1f1f1;margin-top:4px;overflow-wrap:anywhere}
+.chat-page .msg .who{font-weight:700}
+.chat-page .chat-composer{display:block;margin:8px 0 0;padding:8px;border:0;border-top:2px solid #000;background:#fff}
+.chat-page .chat-composer .send-controls{display:flex;align-items:center;gap:8px}
+.chat-page .chat-composer .send-controls input{display:block;flex:1;min-width:0;width:auto;margin:0;padding:11px;border:2px solid #000;font-size:16px}
+.chat-page .chat-composer .send-controls button{display:inline-block;width:auto;min-width:76px;padding:11px 14px;background:#777;color:#fff;border:2px solid #000}
+.chat-page .composer-hint{display:none}
+.chat-page .chat-livebar{margin:5px 0}
+.chat-page .chat-livebar .status{font-size:13px}
+.chat-page .chat-livebar .online-counter{display:none}
+.chat-page .typing-status{min-height:18px;font-size:13px;margin:2px 8px}
+@media(max-width:640px){.chat-page .chat-header .bar{display:block}.chat-page .chat-header .bar>span,.chat-page .chat-header .bar>form{display:inline-block;margin:4px 6px 4px 0}.chat-page .chat-links{gap:4px}.chat-page .chat-links a{font-size:13px;padding:6px}.chat-page .chat-composer{position:sticky;bottom:0;z-index:3}.chat-page .chat-composer .send-controls{display:flex}.chat-page .chat-composer .send-controls input{display:block;width:auto;margin:0}.chat-page .chat-composer .send-controls button{display:inline-block;width:auto}}
+@media(monochrome),(update:slow){.chat-page .msg .text{background:#fff;border:2px solid #000}.chat-page .chat-composer{background:#fff}}
