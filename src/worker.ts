@@ -331,7 +331,7 @@ export default {
       }).join("") + '</ul>' : '<p class="hint">You are all caught up. New messages and activity will show up here.</p>';
       const html = el("p", 'class="hint"', '<a href="/">Back to dashboard</a> · <a href="/mail">Direct messages</a> · <a href="/friends">Friends</a> · <a href="/profile">Notification settings</a>') +
         el("div", 'class="notification-heading"', el("h2", "", "Notifications") + (unreadCount ? '<form method="post" action="/notifications"><input type="hidden" name="action" value="mark-all"><button type="submit">Mark all as read</button></form>' : "")) +
-        el("p", 'class="lede"', unreadCount ? "You have " + unreadCount + " unread notifications." : "You're all caught up.") + eventHtml;
+        el("p", 'class="lede"', unreadCount ? "You have " + unreadCount + " unread notifications." : "You're all caught up.") + el("p", 'class="hint"', "Disabled notification types are Hidden by your preferences.") + eventHtml;
       return page("Notifications · onkindle", html);
     }
 
