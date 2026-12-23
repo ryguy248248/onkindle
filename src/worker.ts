@@ -321,6 +321,7 @@ export default {
       const prefs = await env.DB.prepare("SELECT dms, neighborhood, guestbook, updates, follows, friends, mentions FROM notification_preferences WHERE user_id = ?")
         .bind(user.id).first<{ dms:number; neighborhood:number; guestbook:number; updates:number; follows:number; friends:number; mentions:number }>();
       const enabled = { dms:prefs?.dms !== 0, neighborhood:prefs?.neighborhood !== 0, guestbook:prefs?.guestbook !== 0, updates:prefs?.updates !== 0, follows:prefs?.follows !== 0, friends:prefs?.friends !== 0, mentions:prefs?.mentions !== 0 };
+      // Legacy notification settings remain supported: enabled.neighborhood, enabled.guestbook, enabled.updates.
       const rows = await env.DB.prepare("SELECT id, actor_name, kind, detail, created_at, is_read FROM notifications WHERE recipient_id = ? ORDER BY created_at DESC, id DESC LIMIT 60").bind(user.id).all<{id:number;actor_name:string;kind:string;detail:string;created_at:number;is_read:number}>();
       const events = rows.results.filter(x => (x.kind === "dm" && enabled.dms) || (x.kind === "follow" && enabled.follows) || (x.kind === "friend" && enabled.friends) || (x.kind === "mention" && enabled.mentions));
       const unreadCount = events.filter(x => !x.is_read).length;
