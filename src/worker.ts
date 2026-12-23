@@ -679,6 +679,17 @@ if (path === "/arcade") {
       ]);
       return redirect("/arcade?n=reward");
     }
+    if (action === "spin") {
+      const spinDate = today + ":spin";
+      const already = await env.DB.prepare("SELECT 1 AS yes FROM arcade_claims WHERE user_id = ? AND claim_date = ?").bind(user.id, spinDate).first();
+      if (already) return redirect("/arcade?n=spin-used");
+      const prize = 10 + Math.floor(Math.random() * 41);
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO arcade_claims (user_id, claim_date, xp, created_at) VALUES (?, ?, ?, ?)").bind(user.id, spinDate, prize, Date.now()),
+        env.DB.prepare("INSERT INTO arcade_profiles (user_id, xp, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET xp = xp + excluded.xp, updated_at = excluded.updated_at").bind(user.id, prize, Date.now())
+      ]);
+      return redirect("/arcade?n=spin-" + prize);
+    }
     if (action === "quest") {
       const quest = String(form.get("quest") || "");
       const questChecks: Record<string, string> = {
@@ -735,6 +746,7 @@ if (path === "/arcade") {
   const xp = profile?.xp || 0;
   const level = Math.floor(xp / 100) + 1;
   const claimed = await env.DB.prepare("SELECT 1 AS yes FROM arcade_claims WHERE user_id = ? AND claim_date = ?").bind(user.id, today).first();
+  const spinClaimed = await env.DB.prepare("SELECT 1 AS yes FROM arcade_claims WHERE user_id = ? AND claim_date = ?").bind(user.id, today + ":spin").first();
   const scores = await env.DB.prepare("SELECT game, score FROM arcade_scores WHERE user_id = ? AND score_date = ?").bind(user.id, today).all<{ game: string; score: number }>();
   const questChecks = await Promise.all([
     env.DB.prepare("SELECT 1 AS yes FROM arcade_scores WHERE user_id = ? AND score_date = ? LIMIT 1").bind(user.id, today).first(),
@@ -779,8 +791,10 @@ if (path === "/arcade") {
     invalid: ["That score or game was not valid.", "error"], "challenge-invalid": ["Choose an existing friend, game, and valid target score.", "error"],
     "challenge-sent": ["Friend challenge sent!", "ok"], "challenge-done": ["Challenge result submitted.", "ok"],
     "quest-reward": ["Daily quest reward claimed: +15 XP!", "ok"], "quest-claimed": ["You already claimed that quest reward.", "error"],
-    "quest-incomplete": ["Finish the quest before claiming its reward.", "error"], "quest-invalid": ["That quest was not valid.", "error"]
+    "quest-incomplete": ["Finish the quest before claiming its reward.", "error"], "quest-invalid": ["That quest was not valid.", "error"],
+    "spin-used": ["You already used today's XP spin.", "error"]
   };
+  if (n.startsWith("spin-") && /^spin-\\d+$/.test(n)) messages[n] = ["Your daily spin earned +" + n.slice(5) + " XP!", "ok"];
   const feedback = messages[n] ? notice(messages[n][0], messages[n][1]) : "";
   const html = el("p", 'class="hint"', '<a href="/">Back to dashboard</a> · <a href="/friends">Friends</a>') +
     el("h2", "", "Kindle Arcade") +
@@ -789,6 +803,8 @@ if (path === "/arcade") {
     '<section class="arcade-stats"><div><strong>Level ' + level + '</strong><span>' + xp + ' XP total</span></div><div><strong>' + (100 - (xp % 100)) + ' XP</strong><span>to next level</span></div></section>' +
     '<h3>Daily reward</h3><p>Claim 25 XP once each day.</p>' +
     '<form method="post" action="/arcade"><input type="hidden" name="action" value="claim"><button type="submit"' + (claimed ? ' disabled' : '') + '>' + (claimed ? "Claimed today" : "Claim daily reward") + '</button></form>' +
+    '<h3>Daily XP spin</h3><p class="hint">Spin once a day to win a random 10–50 XP bonus.</p>' +
+    '<form method="post" action="/arcade"><input type="hidden" name="action" value="spin"><button type="submit"' + (spinClaimed ? ' disabled' : '') + '>' + (spinClaimed ? "Already spun today" : "🎲 Spin for XP") + '</button></form>' +
     '<h3>Daily challenge · ' + escapeHtml(today) + '</h3><p>Play any game and submit a score today to complete your daily challenge.</p>' +
     '<h3>Daily quests</h3><p class="hint">Complete quests to earn an extra 15 XP each.</p>' + questsHtml +
     '<h3>Submit a game score</h3><p class="hint">One score per game each day. Scores earn up to 100 XP.</p>' +
