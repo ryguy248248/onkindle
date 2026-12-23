@@ -2158,7 +2158,7 @@ if (!target || target.id === user.id) return redirect("/moderation?n=locked");
 const targetRoles: string[] = JSON.parse(target.roles || "[]");
 const updatedRoles = replaceManagedRoles(targetRoles, form.getAll("role").filter((role) => role !== ""));
 if (!updatedRoles) return redirect("/moderation?n=invalid");
-const customLabel = String(form.get("custom_role") || "").trim().replace(/\\s+/g, " ").slice(0, 24);
+const customLabel = String(form.get("custom_role") || "").trim().replace(/\s+/g, " ").slice(0, 24);
 if (/[<>]/.test(customLabel)) return redirect("/moderation?n=invalid");
 const preserved = updatedRoles.filter((role) => !role.startsWith("custom:"));
 if (customLabel) preserved.push("custom:" + customLabel);
