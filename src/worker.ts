@@ -389,6 +389,7 @@ export default {
           el("h2", "", "Jump back in") +
           el("div", 'class="home-action-grid"',
             el("a", 'class="home-action home-action-primary" href="/chat"', el("span", 'class="home-action-icon"', "↗") + el("strong", "", "Global chat") + el("span", "", "Talk with everyone")) +
+            el("a", 'class="home-action" href="/arcade"', el("span", 'class="home-action-icon"', "🏆") + el("strong", "", "Kindle Arcade") + el("span", "", "XP, rewards and challenges")) +
             el("a", 'class="home-action" href="/neighborhood"', el("span", 'class="home-action-icon"', "⌂") + el("strong", "", "Neighborhood") + el("span", "", "Posts and conversations"))
           )
         ) +
@@ -657,6 +658,110 @@ await env.DB.prepare("INSERT INTO messages (user_id, author, body, created_at) V
 .bind(user.id, user.username, body, Date.now()).run();
 return wantsJson ? Response.json({ ok: true }, { status: 201 }) : redirect("/");
 }
+}
+
+if (path === "/arcade") {
+  if (!user) return redirect("/");
+  if (req.method !== "GET" && req.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, POST" } });
+  const today = new Date().toISOString().slice(0, 10);
+  const games = ["tic-tac-toe", "life-sim", "cookie-clicker"];
+  const gameLabels: Record<string, string> = { "tic-tac-toe": "Tic Tac Toe", "life-sim": "Life Sim", "cookie-clicker": "Cookie Clicker" };
+  if (req.method === "POST") {
+    if (!isSameOrigin(req)) return new Response("Forbidden", { status: 403 });
+    const form = await req.formData();
+    const action = String(form.get("action") || "");
+    if (action === "claim") {
+      const already = await env.DB.prepare("SELECT 1 AS yes FROM arcade_claims WHERE user_id = ? AND claim_date = ?").bind(user.id, today).first();
+      if (already) return redirect("/arcade?n=claimed");
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO arcade_claims (user_id, claim_date, xp, created_at) VALUES (?, ?, 25, ?)").bind(user.id, today, Date.now()),
+        env.DB.prepare("INSERT INTO arcade_profiles (user_id, xp, updated_at) VALUES (?, 25, ?) ON CONFLICT(user_id) DO UPDATE SET xp = xp + 25, updated_at = excluded.updated_at").bind(user.id, Date.now())
+      ]);
+      return redirect("/arcade?n=reward");
+    }
+    if (action === "score") {
+      const game = String(form.get("game") || "");
+      const score = Math.floor(Number(form.get("score")));
+      if (!games.includes(game) || !Number.isFinite(score) || score < 0 || score > 100000) return redirect("/arcade?n=invalid");
+      const prior = await env.DB.prepare("SELECT score FROM arcade_scores WHERE user_id = ? AND game = ? AND score_date = ?").bind(user.id, game, today).first<{ score: number }>();
+      if (prior) return redirect("/arcade?n=score-once");
+      const xp = Math.min(100, Math.max(5, Math.floor(score / 10)));
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO arcade_scores (user_id, game, score, score_date, created_at) VALUES (?, ?, ?, ?, ?)").bind(user.id, game, score, today, Date.now()),
+        env.DB.prepare("INSERT INTO arcade_profiles (user_id, xp, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET xp = xp + excluded.xp, updated_at = excluded.updated_at").bind(user.id, xp, Date.now())
+      ]);
+      return redirect("/arcade?n=score-saved");
+    }
+    if (action === "challenge") {
+      const friendName = String(form.get("friend") || "").trim();
+      const game = String(form.get("game") || "");
+      const targetScore = Math.floor(Number(form.get("target_score")));
+      const friend = await env.DB.prepare("SELECT id, username FROM users WHERE lower(username) = lower(?)").bind(friendName).first<{ id: string; username: string }>();
+      const isFriend = friend ? await env.DB.prepare("SELECT 1 AS yes FROM friendships WHERE user_id = ? AND friend_id = ?").bind(user.id, friend.id).first() : null;
+      if (!friend || friend.id === user.id || !isFriend || !games.includes(game) || !Number.isFinite(targetScore) || targetScore < 1 || targetScore > 100000) return redirect("/arcade?n=challenge-invalid");
+      await env.DB.prepare("INSERT INTO arcade_challenges (challenger_id, challenged_id, game, target_score, status, created_at) VALUES (?, ?, ?, ?, 'open', ?)").bind(user.id, friend.id, game, targetScore, Date.now()).run();
+      return redirect("/arcade?n=challenge-sent");
+    }
+    if (action === "complete-challenge") {
+      const id = Number(form.get("challenge_id"));
+      const score = Math.floor(Number(form.get("score")));
+      const challenge = await env.DB.prepare("SELECT id, challenger_id, challenged_id, target_score, status FROM arcade_challenges WHERE id = ? AND challenged_id = ?").bind(id, user.id).first<{ id: number; challenger_id: string; challenged_id: string; target_score: number; status: string }>();
+      if (!challenge || challenge.status !== "open" || !Number.isFinite(score) || score < 0 || score > 100000) return redirect("/arcade?n=challenge-invalid");
+      await env.DB.prepare("UPDATE arcade_challenges SET status = 'completed', completed_score = ?, completed_at = ? WHERE id = ? AND status = 'open'").bind(score, Date.now(), id).run();
+      return redirect("/arcade?n=challenge-done");
+    }
+    return redirect("/arcade");
+  }
+  const profile = await env.DB.prepare("SELECT xp FROM arcade_profiles WHERE user_id = ?").bind(user.id).first<{ xp: number }>();
+  const xp = profile?.xp || 0;
+  const level = Math.floor(xp / 100) + 1;
+  const claimed = await env.DB.prepare("SELECT 1 AS yes FROM arcade_claims WHERE user_id = ? AND claim_date = ?").bind(user.id, today).first();
+  const scores = await env.DB.prepare("SELECT game, score FROM arcade_scores WHERE user_id = ? AND score_date = ?").bind(user.id, today).all<{ game: string; score: number }>();
+  const scoreMap: Record<string, number> = {};
+  scores.results.forEach((r) => { scoreMap[r.game] = r.score; });
+  const leaderboard = await env.DB.prepare("SELECT u.username, p.xp FROM arcade_profiles p JOIN users u ON u.id = p.user_id ORDER BY p.xp DESC, u.username ASC LIMIT 10").all<{ username: string; xp: number }>();
+  const challenges = await env.DB.prepare("SELECT c.id, c.game, c.target_score, c.status, c.completed_score, a.username AS challenger, b.username AS challenged FROM arcade_challenges c JOIN users a ON a.id = c.challenger_id JOIN users b ON b.id = c.challenged_id WHERE c.challenger_id = ? OR c.challenged_id = ? ORDER BY c.created_at DESC LIMIT 20").bind(user.id, user.id).all<{ id: number; game: string; target_score: number; status: string; completed_score: number | null; challenger: string; challenged: string }>();
+  const [scoreCount, claimCount, challengeCount] = await Promise.all([
+    env.DB.prepare("SELECT COUNT(*) AS count FROM arcade_scores WHERE user_id = ?").bind(user.id).first<{ count: number }>(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM arcade_claims WHERE user_id = ?").bind(user.id).first<{ count: number }>(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM arcade_challenges WHERE challenged_id = ? AND status = 'completed' AND completed_score >= target_score").bind(user.id).first<{ count: number }>()
+  ]);
+  const achievements = [
+    { name: "First Steps", detail: "Submit your first game score", unlocked: (scoreCount?.count || 0) > 0 },
+    { name: "Daily Player", detail: "Claim a daily reward", unlocked: (claimCount?.count || 0) > 0 },
+    { name: "Challenge Accepted", detail: "Beat a friend's challenge", unlocked: (challengeCount?.count || 0) > 0 },
+    { name: "Level 5", detail: "Reach level 5", unlocked: level >= 5 }
+  ];
+  const gameOptions = games.map((g) => el("option", 'value="' + g + '"', gameLabels[g])).join("");
+  const leaderboardHtml = leaderboard.results.length ? el("ol", 'class="arcade-list"', leaderboard.results.map((r) => el("li", "", "<strong>" + escapeHtml(r.username) + "</strong> — " + r.xp + " XP")).join("")) : el("p", 'class="hint"', "Play a game to start the leaderboard.");
+  const challengeHtml = challenges.results.length ? el("ul", 'class="arcade-list"', challenges.results.map((c) => {
+    const incoming = c.challenged === user.username;
+    return el("li", "", "<strong>" + escapeHtml(c.challenger) + " → " + escapeHtml(c.challenged) + "</strong><p>" + escapeHtml(gameLabels[c.game] || c.game) + " · Target: " + c.target_score + " · " + escapeHtml(c.status) + (c.completed_score !== null ? " · Score: " + c.completed_score : "") + "</p>" +
+      (incoming && c.status === "open" ? '<form method="post" action="/arcade" class="arcade-inline"><input type="hidden" name="action" value="complete-challenge"><input type="hidden" name="challenge_id" value="' + c.id + '"><label>Your score <input type="number" name="score" min="0" max="100000" required></label><button type="submit">Submit result</button></form>' : ""));
+  }).join("")) : el("p", 'class="hint"', "No friend challenges yet.");
+  const n = url.searchParams.get("n") || "";
+  const messages: Record<string, [string, "ok" | "error"]> = {
+    reward: ["Daily reward claimed: +25 XP!", "ok"], claimed: ["You already claimed today's reward.", "error"],
+    "score-saved": ["Score saved and XP added.", "ok"], "score-once": ["You already submitted a score for that game today.", "error"],
+    invalid: ["That score or game was not valid.", "error"], "challenge-invalid": ["Choose an existing friend, game, and valid target score.", "error"],
+    "challenge-sent": ["Friend challenge sent!", "ok"], "challenge-done": ["Challenge result submitted.", "ok"]
+  };
+  const feedback = messages[n] ? notice(messages[n][0], messages[n][1]) : "";
+  const html = el("p", 'class="hint"', '<a href="/">Back to dashboard</a> · <a href="/friends">Friends</a>') +
+    el("h2", "", "Kindle Arcade") +
+    el("p", 'class="lede"', "Play games, earn XP, unlock achievements, and challenge friends.") +
+    feedback +
+    '<section class="arcade-stats"><div><strong>Level ' + level + '</strong><span>' + xp + ' XP total</span></div><div><strong>' + (100 - (xp % 100)) + ' XP</strong><span>to next level</span></div></section>' +
+    '<h3>Daily reward</h3><p>Claim 25 XP once each day.</p>' +
+    '<form method="post" action="/arcade"><input type="hidden" name="action" value="claim"><button type="submit"' + (claimed ? ' disabled' : '') + '>' + (claimed ? "Claimed today" : "Claim daily reward") + '</button></form>' +
+    '<h3>Daily challenge · ' + escapeHtml(today) + '</h3><p>Play any game and submit a score today to complete your daily challenge.</p>' +
+    '<h3>Submit a game score</h3><p class="hint">One score per game each day. Scores earn up to 100 XP.</p>' +
+    '<form method="post" action="/arcade" class="arcade-form"><label>Game <select name="game" required>' + gameOptions + '</select></label><label>Score <input type="number" name="score" min="0" max="100000" required></label><button type="submit" name="action" value="score">Save score</button></form>' +
+    '<h3>Challenge a friend</h3><form method="post" action="/arcade" class="arcade-form"><input type="hidden" name="action" value="challenge"><label>Friend username <input name="friend" maxlength="20" required></label><label>Game <select name="game">' + gameOptions + '</select></label><label>Target score <input type="number" name="target_score" min="1" max="100000" required></label><button type="submit">Send challenge</button></form>' +
+    '<h3>Friend challenges</h3>' + challengeHtml +
+    '<h3>Achievements</h3><ul class="arcade-list">' + achievements.map((a) => el("li", "", (a.unlocked ? "🏆 " : "🔒 ") + "<strong>" + a.name + "</strong><p>" + a.detail + "</p>")).join("") + '</ul>' +
+    '<h3>XP leaderboard</h3>' + leaderboardHtml;
+  return page("Kindle Arcade · OnKindle", html);
 }
 
 if (path === "/friends") {
