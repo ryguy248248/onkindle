@@ -1433,7 +1433,7 @@ return page("Site updates · onkindle", html);
 
       const myLink = user ? ` · <a href="/u/${encodeURIComponent(user.username)}">My Profile</a>` : "";
       const html =
-        el("p", 'class="hint"', `<a href="/">Back to chat</a> · <a href="/neighborhood">Neighborhood</a> · <a href="/cookies">Cookies</a>${myLink}`) +
+        el("p", 'class="hint"', `<a href="/">Back to chat</a> · <a href="/friends">Friends & Following</a> · <a href="/neighborhood">Neighborhood</a> · <a href="/cookies">Cookies</a>${myLink}`) +
         el("h2", "", "Members Directory") +
         el("p", 'class="lede"', "Click any member to view their bio, stats, and guestbook.") +
         `<ul class="update-list">${listHtml}</ul>`;
