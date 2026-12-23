@@ -209,12 +209,13 @@ function loginPage(url: URL): Response {
   return page("onkindle chat", body);
 }
 
-async function recentMessages(env: Env, after = 0) {
+async function recentMessages(env: Env, after = 0, currentUserId = "") {
   const { results } = await env.DB.prepare(
-    "SELECT m.id, m.author, m.body, m.created_at, p.avatar, p.chat_font, p.chat_shade, u.roles FROM messages m LEFT JOIN profiles p ON m.user_id = p.user_id LEFT JOIN users u ON m.user_id = u.id WHERE m.id > ? ORDER BY m.id DESC LIMIT 50"
-  ).bind(after).all<{ id: number; author: string; body: string; created_at: number; avatar: string | null; chat_font: string | null; chat_shade: string | null; roles: string | null }>();
+    "SELECT m.id, m.user_id, m.author, m.body, m.created_at, p.avatar, p.chat_font, p.chat_shade, u.roles FROM messages m LEFT JOIN profiles p ON m.user_id = p.user_id LEFT JOIN users u ON m.user_id = u.id WHERE m.id > ? ORDER BY m.id DESC LIMIT 50"
+  ).bind(after).all<{ id: number; author: string; body: string; created_at: number; user_id: string; avatar: string | null; chat_font: string | null; chat_shade: string | null; roles: string | null }>();
   return results.map((r) => ({
     id: r.id,
+    isMine: r.user_id === currentUserId,
     author: r.author,
     body: r.body,
     createdAt: new Date(r.created_at),
@@ -430,7 +431,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (path === "/chat") {
       if (!user) return loginPage(url);
       const [recent, profileRow] = await Promise.all([
-        recentMessages(env),
+        recentMessages(env, 0, user.id),
         env.DB.prepare("SELECT avatar, chat_font, chat_shade FROM profiles WHERE user_id = ?").bind(user.id).first<{ avatar: string; chat_font: string | null; chat_shade: string | null }>(),
       ]);    const unreadRow = await env.DB.prepare(
       "SELECT COUNT(*) AS cnt FROM direct_messages WHERE recipient_id = ? AND is_read = 0"
@@ -633,13 +634,26 @@ if (path === "/api/typing") {
   ).bind(user.id, now - 7000).all<{ username: string }>();
   return Response.json({ typing: results.map((row) => row.username) }, { headers: { "cache-control": "no-store" } });
 }
+if (path === "/api/messages/edit") {
+  if (req.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { Allow: "POST" } });
+  if (!user) return Response.json({ error: "unauthorized" }, { status: 401 });
+  if (!isSameOrigin(req)) return Response.json({ error: "forbidden" }, { status: 403 });
+  const form = await req.formData();
+  const id = Math.max(0, parseInt(String(form.get("id") || "0"), 10) || 0);
+  const body = String(form.get("body") || "").replace(/\s+/g, " ").trim();
+  if (!id || !body) return Response.json({ error: "empty" }, { status: 400 });
+  if (body.length > 500) return Response.json({ error: "too-long" }, { status: 400 });
+  const result = await env.DB.prepare("UPDATE messages SET body = ? WHERE id = ? AND user_id = ? AND created_at > ?").bind(body, id, user.id, Date.now() - 15 * 60 * 1000).run();
+  if (!result.meta.changes) return Response.json({ error: "not-editable" }, { status: 403 });
+  return Response.json({ ok: true });
+}
 if (path === "/api/messages") {
 const wantsJson = (req.headers.get("accept") || "").includes("application/json");
 const fail = (code: string, status: number) => wantsJson ? Response.json({ error: code }, { status }) : redirect("/?n=" + code);
 if (!user) return fail("unauthorized", 401);
 if (req.method === "GET") {
 const after = Math.max(0, parseInt(url.searchParams.get("after") || "0", 10) || 0);
-const rows = await recentMessages(env, after);
+const rows = await recentMessages(env, after, user.id);
 return Response.json(
 { latest: rows.length ? rows[rows.length - 1].id : after, html: rows.map(renderMessage).join("") },
 { headers: { "cache-control": "no-store" } }
