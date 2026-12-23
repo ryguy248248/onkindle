@@ -1552,6 +1552,11 @@ return page("Site updates · onkindle", html);
         .bind(targetUser.id)
         .all<{ id: number; author_id: string; author_name: string; body: string }>();
 
+      const socialCounts = await Promise.all([
+        env.DB.prepare("SELECT COUNT(*) AS total FROM user_follows WHERE followed_id = ?").bind(targetUser.id).first<{ total: number }>(),
+        env.DB.prepare("SELECT COUNT(*) AS total FROM user_follows WHERE follower_id = ?").bind(targetUser.id).first<{ total: number }>(),
+        env.DB.prepare("SELECT COUNT(*) AS total FROM friendships WHERE user_id = ?").bind(targetUser.id).first<{ total: number }>(),
+      ]);
       const [followState, friendState, sentRequest, receivedRequest] = user && !isOwner ? await Promise.all([
         env.DB.prepare("SELECT 1 AS yes FROM user_follows WHERE follower_id = ? AND followed_id = ?").bind(user.id, targetUser.id).first(),
         env.DB.prepare("SELECT 1 AS yes FROM friendships WHERE user_id = ? AND friend_id = ?").bind(user.id, targetUser.id).first(),
@@ -1626,6 +1631,7 @@ return page("Site updates · onkindle", html);
           <p style="margin:4px 0;"><strong>Status:</strong> ${statusText}</p>
           <p style="margin:4px 0;"><strong>Currently Reading:</strong> ${readingText}</p>
           <p style="margin:4px 0;"><strong>Stats:</strong> ${cookiesTotal} cookies baked · ${postsTotal} neighborhood posts</p>
+          <p style="margin:4px 0;"><strong>Social:</strong> ${socialCounts[0]?.total || 0} followers · ${socialCounts[1]?.total || 0} following · ${socialCounts[2]?.total || 0} friends</p>
           <hr style="border:1px solid #000; margin:10px 0;">
               <p style="margin:4px 0;"><strong>About ${escapeHtml(targetUser.username)}:</strong><br>${bioText}</p>
           ${quoteText}
