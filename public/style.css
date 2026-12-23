@@ -418,3 +418,10 @@ html[data-home-theme="minimal"] { --home-text:#242424; --home-muted:#666; --home
 .arcade-inline{margin-top:8px}
 .arcade-inline input{max-width:220px}
 @media(max-width:480px){.arcade-stats{grid-template-columns:1fr}.arcade-form{padding:9px}}
+
+
+/* Global chat message editing controls */
+.chat-page .edit-message-btn { display: inline-block; margin: 6px 8px 0 0; font-size: 14px; }
+.edit-message-form { margin-top: 8px; }
+.edit-message-form textarea { min-height: 72px; font: inherit; font-size: 16px; }
+.edit-message-form button { margin: 6px 8px 0 0; padding: 6px 12px; font-size: 15px; }
