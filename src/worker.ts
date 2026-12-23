@@ -794,7 +794,7 @@ if (path === "/arcade") {
     "quest-incomplete": ["Finish the quest before claiming its reward.", "error"], "quest-invalid": ["That quest was not valid.", "error"],
     "spin-used": ["You already used today's XP spin.", "error"]
   };
-  if (n.startsWith("spin-") && /^spin-\\d+$/.test(n)) messages[n] = ["Your daily spin earned +" + n.slice(5) + " XP!", "ok"];
+  if (n.startsWith("spin-") && /^spin-\d+$/.test(n)) messages[n] = ["Your daily spin earned +" + n.slice(5) + " XP!", "ok"];
   const feedback = messages[n] ? notice(messages[n][0], messages[n][1]) : "";
   const html = el("p", 'class="hint"', '<a href="/">Back to dashboard</a> · <a href="/friends">Friends</a>') +
     el("h2", "", "Kindle Arcade") +
