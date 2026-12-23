@@ -306,53 +306,32 @@ export default {
 
     if (path === "/notifications") {
       if (!user) return redirect("/?n=forbidden");
-      if (req.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET" } });
-      const prefs = await env.DB.prepare("SELECT dms, neighborhood, guestbook, updates FROM notification_preferences WHERE user_id = ?")
-        .bind(user.id)
-        .first<{ dms: number; neighborhood: number; guestbook: number; updates: number }>();
-      const enabled = {
-        dms: prefs?.dms !== 0,
-        neighborhood: prefs?.neighborhood !== 0,
-        guestbook: prefs?.guestbook !== 0,
-        updates: prefs?.updates !== 0,
-      };
-      const [unread, replies, guestbook, updates] = await Promise.all([
-        enabled.dms
-          ? env.DB.prepare("SELECT sender_name, COUNT(*) AS count, MAX(created_at) AS latest FROM direct_messages WHERE recipient_id = ? AND is_read = 0 GROUP BY sender_id, sender_name ORDER BY latest DESC").bind(user.id).all<{ sender_name: string; count: number; latest: number }>()
-          : Promise.resolve({ results: [] as Array<{ sender_name: string; count: number; latest: number }> }),
-        enabled.neighborhood
-          ? env.DB.prepare("SELECT c.author, c.body, c.created_at, p.title FROM neighborhood_comments c JOIN neighborhood_posts p ON p.id = c.post_id WHERE p.user_id = ? AND c.user_id != ? ORDER BY c.created_at DESC LIMIT 15").bind(user.id, user.id).all<{ author: string; body: string; created_at: number; title: string }>()
-          : Promise.resolve({ results: [] as Array<{ author: string; body: string; created_at: number; title: string }> }),
-        enabled.guestbook
-          ? env.DB.prepare("SELECT author_name, body, created_at FROM profile_guestbook WHERE profile_user_id = ? AND author_id != ? ORDER BY created_at DESC LIMIT 15").bind(user.id, user.id).all<{ author_name: string; body: string; created_at: number }>()
-          : Promise.resolve({ results: [] as Array<{ author_name: string; body: string; created_at: number }> }),
-        enabled.updates
-          ? env.DB.prepare("SELECT id, title, body, created_at FROM updates ORDER BY created_at DESC, id DESC LIMIT 5").all<{ id: number; title: string; body: string; created_at: number }>()
-          : Promise.resolve({ results: [] as Array<{ id: number; title: string; body: string; created_at: number }> }),
-      ]);
-      const unreadCount = unread.results.reduce((sum, item) => sum + item.count, 0);
-      const activity: Array<{ when: number; html: string }> = [];
-      for (const item of unread.results) activity.push({ when: item.latest, html: '<li><strong>New message from <a href="/mail?with=' + encodeURIComponent(item.sender_name) + '">' + escapeHtml(item.sender_name) + '</a></strong> <span class="role-badge">' + item.count + ' unread</span><p class="hint">Open the conversation to read it.</p></li>' });
-      for (const item of replies.results) activity.push({ when: item.created_at, html: '<li><strong><a href="/u/' + encodeURIComponent(item.author) + '">' + escapeHtml(item.author) + '</a> replied to your neighborhood post</strong><p>' + escapeHtml(item.body.slice(0, 180)) + '</p><span class="hint">' + escapeHtml(item.title) + ' · ' + escapeHtml(updateDate(item.created_at)) + '</span></li>' });
-      for (const item of guestbook.results) activity.push({ when: item.created_at, html: '<li><strong><a href="/u/' + encodeURIComponent(item.author_name) + '">' + escapeHtml(item.author_name) + '</a> left you a profile note</strong><p>' + escapeHtml(item.body.slice(0, 180)) + '</p><span class="hint">' + escapeHtml(updateDate(item.created_at)) + '</span></li>' });
-      for (const item of updates.results) activity.push({ when: item.created_at, html: '<li><strong>Site update: <a href="/updates">' + escapeHtml(item.title) + '</a></strong><p>' + escapeHtml(item.body.slice(0, 180)) + '</p><span class="hint">' + escapeHtml(updateDate(item.created_at)) + '</span></li>' });
-      activity.sort((a, b) => b.when - a.when);
-      const activityHtml = activity.length ? '<ul class="update-list">' + activity.slice(0, 30).map((item) => item.html).join("") + '</ul>' : '<p class="hint">You are all caught up. New messages and activity will show up here.</p>';
-      const disabledLabels = [
-        !enabled.dms ? "direct messages" : "",
-        !enabled.neighborhood ? "neighborhood replies" : "",
-        !enabled.guestbook ? "guestbook notes" : "",
-        !enabled.updates ? "site updates" : "",
-      ].filter(Boolean);
-      const settingsHint = disabledLabels.length
-        ? '<p class="hint">Hidden by your preferences: ' + escapeHtml(disabledLabels.join(", ")) + '. Change these on your profile.</p>'
-        : "";
-      const html =
-        el("p", 'class="hint"', '<a href="/">Back to dashboard</a> · <a href="/mail">Direct messages</a> · <a href="/neighborhood">Neighborhood</a> · <a href="/profile">Notification settings</a>') +
-        el("h2", "", "Notifications") +
-        el("p", 'class="lede"', unreadCount ? "You have " + unreadCount + " unread direct message" + (unreadCount === 1 ? "." : "s.") : "You have no unread direct messages.") +
-        settingsHint +
-        el("h3", 'class="role-directory"', "Recent activity") + activityHtml;
+      if (req.method !== "GET" && req.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, POST" } });
+      if (req.method === "POST") {
+        if (!isSameOrigin(req)) return new Response("Forbidden", { status: 403 });
+        const form = await req.formData();
+        const action = String(form.get("action") || "");
+        if (action === "mark-all") await env.DB.prepare("UPDATE notifications SET is_read = 1 WHERE recipient_id = ?").bind(user.id).run();
+        else if (action === "mark-one") {
+          const id = Number(form.get("id") || 0);
+          if (Number.isSafeInteger(id) && id > 0) await env.DB.prepare("UPDATE notifications SET is_read = 1 WHERE id = ? AND recipient_id = ?").bind(id, user.id).run();
+        }
+        return redirect("/notifications");
+      }
+      const prefs = await env.DB.prepare("SELECT dms, neighborhood, guestbook, updates, follows, friends, mentions FROM notification_preferences WHERE user_id = ?")
+        .bind(user.id).first<{ dms:number; neighborhood:number; guestbook:number; updates:number; follows:number; friends:number; mentions:number }>();
+      const enabled = { dms:prefs?.dms !== 0, neighborhood:prefs?.neighborhood !== 0, guestbook:prefs?.guestbook !== 0, updates:prefs?.updates !== 0, follows:prefs?.follows !== 0, friends:prefs?.friends !== 0, mentions:prefs?.mentions !== 0 };
+      const rows = await env.DB.prepare("SELECT id, actor_name, kind, detail, created_at, is_read FROM notifications WHERE recipient_id = ? ORDER BY created_at DESC, id DESC LIMIT 60").bind(user.id).all<{id:number;actor_name:string;kind:string;detail:string;created_at:number;is_read:number}>();
+      const events = rows.results.filter(x => (x.kind === "dm" && enabled.dms) || (x.kind === "follow" && enabled.follows) || (x.kind === "friend" && enabled.friends) || (x.kind === "mention" && enabled.mentions));
+      const unreadCount = events.filter(x => !x.is_read).length;
+      const eventHtml = events.length ? '<ul class="update-list">' + events.map(item => {
+        const link = item.kind === "dm" ? "/mail?with=" + encodeURIComponent(item.actor_name) : item.kind === "mention" ? "/chat" : "/u/" + encodeURIComponent(item.actor_name);
+        const label = item.kind === "dm" ? "sent you a message" : item.kind === "follow" ? "started following you" : item.kind === "friend" ? "sent you a friend request" : "mentioned you in Global Chat";
+        return '<li class="' + (item.is_read ? "" : "notification-unread") + '"><strong><a href="' + link + '">' + escapeHtml(item.actor_name) + '</a> ' + label + '</strong>' + (item.detail ? '<p>' + escapeHtml(item.detail.slice(0,180)) + '</p>' : '') + '<span class="hint">' + escapeHtml(updateDate(item.created_at)) + '</span>' + (!item.is_read ? '<form method="post" action="/notifications" class="inline"><input type="hidden" name="action" value="mark-one"><input type="hidden" name="id" value="' + item.id + '"><button type="submit" class="secondary">Mark read</button></form>' : '') + '</li>';
+      }).join("") + '</ul>' : '<p class="hint">You are all caught up. New messages and activity will show up here.</p>';
+      const html = el("p", 'class="hint"', '<a href="/">Back to dashboard</a> · <a href="/mail">Direct messages</a> · <a href="/friends">Friends</a> · <a href="/profile">Notification settings</a>') +
+        el("div", 'class="notification-heading"', el("h2", "", "Notifications") + (unreadCount ? '<form method="post" action="/notifications"><input type="hidden" name="action" value="mark-all"><button type="submit">Mark all as read</button></form>' : "")) +
+        el("p", 'class="lede"', unreadCount ? "You have " + unreadCount + " unread notifications." : "You're all caught up.") + eventHtml;
       return page("Notifications · onkindle", html);
     }
 
@@ -673,6 +652,11 @@ const recent = await env.DB.prepare("SELECT id FROM messages WHERE user_id = ? A
 if (recent) return fail("slow-down", 429);
 await env.DB.prepare("INSERT INTO messages (user_id, author, body, created_at) VALUES (?, ?, ?, ?)")
 .bind(user.id, user.username, body, Date.now()).run();
+const mentionMatches = body.match(/@[A-Za-z0-9_]{3,20}/g) || [];
+for (const mention of [...new Set(mentionMatches)]) {
+  const mentioned = await env.DB.prepare("SELECT id FROM users WHERE lower(username) = lower(?)").bind(mention.slice(1)).first<{id:string}>();
+  if (mentioned && mentioned.id !== user.id) await env.DB.prepare("INSERT INTO notifications (recipient_id,actor_name,kind,detail,created_at) VALUES (?,?,'mention',?,?)").bind(mentioned.id,user.username,body.slice(0,180),Date.now()).run();
+}
 return wantsJson ? Response.json({ ok: true }, { status: 201 }) : redirect("/");
 }
 }
@@ -854,7 +838,10 @@ if (path === "/friends") {
     const target = targetName ? await env.DB.prepare("SELECT id, username FROM users WHERE lower(username) = lower(?)").bind(targetName).first<{ id: string; username: string }>() : null;
     if (!target || target.id === user.id) return redirect("/friends?n=missing");
     if (action === "follow") {
-      await env.DB.prepare("INSERT OR IGNORE INTO user_follows (follower_id, followed_id, created_at) VALUES (?, ?, ?)").bind(user.id, target.id, Date.now()).run();
+      const now = Date.now();
+      const existed = await env.DB.prepare("SELECT 1 AS yes FROM user_follows WHERE follower_id = ? AND followed_id = ?").bind(user.id, target.id).first();
+      await env.DB.prepare("INSERT OR IGNORE INTO user_follows (follower_id, followed_id, created_at) VALUES (?, ?, ?)").bind(user.id, target.id, now).run();
+      if (!existed) await env.DB.prepare("INSERT INTO notifications (recipient_id,actor_name,kind,detail,created_at) VALUES (?,?,'follow','',?)").bind(target.id,user.username,now).run();
       return redirect("/friends?n=followed");
     }
     if (action === "unfollow") {
@@ -874,7 +861,12 @@ if (path === "/friends") {
         await env.DB.prepare("DELETE FROM friend_requests WHERE requester_id = ? AND recipient_id = ?").bind(user.id, target.id).run();
         return redirect("/friends?n=accepted");
       }
-      if (!existing) await env.DB.prepare("INSERT OR IGNORE INTO friend_requests (requester_id, recipient_id, created_at) VALUES (?, ?, ?)").bind(user.id, target.id, Date.now()).run();
+      if (!existing) {
+        const now = Date.now();
+        const prior = await env.DB.prepare("SELECT 1 AS yes FROM friend_requests WHERE requester_id = ? AND recipient_id = ?").bind(user.id,target.id).first();
+        await env.DB.prepare("INSERT OR IGNORE INTO friend_requests (requester_id, recipient_id, created_at) VALUES (?, ?, ?)").bind(user.id, target.id, now).run();
+        if (!prior) await env.DB.prepare("INSERT INTO notifications (recipient_id,actor_name,kind,detail,created_at) VALUES (?,?,'friend','',?)").bind(target.id,user.username,now).run();
+      }
       return redirect("/friends?n=requested");
     }
     if (action === "cancel-request") {
@@ -1713,7 +1705,7 @@ return page("Site updates · onkindle", html);
         if (action === "save-notifications") {
           if (!isOwner) return new Response("Forbidden", {status:403});
           const enabled = (key: string) => form.get(key) === "on" ? 1 : 0;
-          await env.DB.prepare("INSERT INTO notification_preferences (user_id,dms,neighborhood,guestbook,updates) VALUES (?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET dms=excluded.dms,neighborhood=excluded.neighborhood,guestbook=excluded.guestbook,updates=excluded.updates").bind(user.id,enabled("dms"),enabled("neighborhood"),enabled("guestbook"),enabled("updates")).run();
+          await env.DB.prepare("INSERT INTO notification_preferences (user_id,dms,neighborhood,guestbook,updates,follows,friends,mentions) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET dms=excluded.dms,neighborhood=excluded.neighborhood,guestbook=excluded.guestbook,updates=excluded.updates,follows=excluded.follows,friends=excluded.friends,mentions=excluded.mentions").bind(user.id,enabled("dms"),enabled("neighborhood"),enabled("guestbook"),enabled("updates"),enabled("follows"),enabled("friends"),enabled("mentions")).run();
           return redirect(profileUrl + "?n=saved");
         }
 
@@ -1747,7 +1739,7 @@ return page("Site updates · onkindle", html);
         .bind(targetUser.id)
         .first<{ bio: string; reading: string; status: string; fav_quote: string; profile_accent: string; profile_banner: string }>();
 
-      const notificationPrefs = isOwner ? await env.DB.prepare("SELECT dms, neighborhood, guestbook, updates FROM notification_preferences WHERE user_id = ?").bind(user.id).first<{dms:number;neighborhood:number;guestbook:number;updates:number}>() : null;
+      const notificationPrefs = isOwner ? await env.DB.prepare("SELECT dms, neighborhood, guestbook, updates, follows, friends, mentions FROM notification_preferences WHERE user_id = ?").bind(user.id).first<{dms:number;neighborhood:number;guestbook:number;updates:number;follows:number;friends:number;mentions:number}>() : null;
 
       const cookieRow = await env.DB.prepare(
         "SELECT cookies, per_click, per_sec FROM cookie_scores WHERE user_id = ?"
@@ -1852,7 +1844,7 @@ return page("Site updates · onkindle", html);
           ${quoteText}
         </div>` +
         editSection +
-        (isOwner ? `<h3 class="role-directory">Notification Preferences</h3><form method="post" action="${profileUrl}" class="update-form"><input type="hidden" name="action" value="save-notifications"><label><input type="checkbox" name="dms" ${notificationPrefs?.dms !== 0 ? "checked" : ""}> Direct messages</label><label><input type="checkbox" name="neighborhood" ${notificationPrefs?.neighborhood !== 0 ? "checked" : ""}> Neighborhood replies</label><label><input type="checkbox" name="guestbook" ${notificationPrefs?.guestbook !== 0 ? "checked" : ""}> Guestbook notes</label><label><input type="checkbox" name="updates" ${notificationPrefs?.updates !== 0 ? "checked" : ""}> Site updates</label><button type="submit">Save notification preferences</button></form>` : "") +
+        (isOwner ? `<h3 class="role-directory">Notification Preferences</h3><form method="post" action="${profileUrl}" class="update-form"><input type="hidden" name="action" value="save-notifications"><label><input type="checkbox" name="dms" ${notificationPrefs?.dms !== 0 ? "checked" : ""}> Direct messages</label><label><input type="checkbox" name="neighborhood" ${notificationPrefs?.neighborhood !== 0 ? "checked" : ""}> Neighborhood replies</label><label><input type="checkbox" name="guestbook" ${notificationPrefs?.guestbook !== 0 ? "checked" : ""}> Guestbook notes</label><label><input type="checkbox" name="updates" ${notificationPrefs?.updates !== 0 ? "checked" : ""}> Site updates</label><label><input type="checkbox" name="follows" ${notificationPrefs?.follows !== 0 ? "checked" : ""}> New followers</label><label><input type="checkbox" name="friends" ${notificationPrefs?.friends !== 0 ? "checked" : ""}> Friend requests</label><label><input type="checkbox" name="mentions" ${notificationPrefs?.mentions !== 0 ? "checked" : ""}> Mentions</label><button type="submit">Save notification preferences</button></form>` : "") +
         `<h3 class="role-directory">${escapeHtml(targetUser.username)}'s Guestbook</h3>` +
         signForm +
         wallHtml;
@@ -1944,6 +1936,7 @@ return page("Site updates · onkindle", html);
           )
             .bind(user.id, user.username, target.id, target.username, body, now)
             .run();
+          await env.DB.prepare("INSERT INTO notifications (recipient_id,actor_name,kind,detail,created_at) VALUES (?,?,'dm',?,?)").bind(target.id,user.username,body.slice(0,180),now).run();
 
           if (isAjax) {
             return Response.json({ ok: true });
