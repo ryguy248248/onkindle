@@ -402,7 +402,7 @@ export default {
         ) +
         el("section", 'class="home-section home-more"',
           el("h2", "", "More on OnKindle") +
-          el("div", 'class="home-more-links"', el("a", 'href="/mail"', "Mail") + el("a", 'href="/members"', "Members") + el("a", 'href="/report"', "Report a problem") + (canModerate(user.roles) ? el("a", 'href="/moderation"', "Mod panel") : ""))
+          el("div", 'class="home-more-links"', el("a", 'href="/mail"', "Mail") + el("a", 'href="/members"', "Members") + el("a", 'href="/friends"', "Friends") + el("a", 'href="/report"', "Report a problem") + (canModerate(user.roles) ? el("a", 'href="/moderation"', "Mod panel") : ""))
         )
       );
       const themeScript = `<script>
