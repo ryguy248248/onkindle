@@ -679,6 +679,25 @@ if (path === "/arcade") {
       ]);
       return redirect("/arcade?n=reward");
     }
+    if (action === "quest") {
+      const quest = String(form.get("quest") || "");
+      const questChecks: Record<string, string> = {
+        play: "SELECT 1 AS yes FROM arcade_scores WHERE user_id = ? AND score_date = ? LIMIT 1",
+        reward: "SELECT 1 AS yes FROM arcade_claims WHERE user_id = ? AND claim_date = ?",
+        challenge: "SELECT 1 AS yes FROM arcade_challenges WHERE challenged_id = ? AND status = 'completed' AND completed_score >= target_score AND date(completed_at / 1000, 'unixepoch') = ? LIMIT 1"
+      };
+      if (!questChecks[quest]) return redirect("/arcade?n=quest-invalid");
+      const completed = await env.DB.prepare(questChecks[quest]).bind(user.id, today).first();
+      if (!completed) return redirect("/arcade?n=quest-incomplete");
+      const claimDate = today + ":quest:" + quest;
+      const already = await env.DB.prepare("SELECT 1 AS yes FROM arcade_claims WHERE user_id = ? AND claim_date = ?").bind(user.id, claimDate).first();
+      if (already) return redirect("/arcade?n=quest-claimed");
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO arcade_claims (user_id, claim_date, xp, created_at) VALUES (?, ?, 15, ?)").bind(user.id, claimDate, Date.now()),
+        env.DB.prepare("INSERT INTO arcade_profiles (user_id, xp, updated_at) VALUES (?, 15, ?) ON CONFLICT(user_id) DO UPDATE SET xp = xp + 15, updated_at = excluded.updated_at").bind(user.id, Date.now())
+      ]);
+      return redirect("/arcade?n=quest-reward");
+    }
     if (action === "score") {
       const game = String(form.get("game") || "");
       const score = Math.floor(Number(form.get("score")));
@@ -717,6 +736,20 @@ if (path === "/arcade") {
   const level = Math.floor(xp / 100) + 1;
   const claimed = await env.DB.prepare("SELECT 1 AS yes FROM arcade_claims WHERE user_id = ? AND claim_date = ?").bind(user.id, today).first();
   const scores = await env.DB.prepare("SELECT game, score FROM arcade_scores WHERE user_id = ? AND score_date = ?").bind(user.id, today).all<{ game: string; score: number }>();
+  const questChecks = await Promise.all([
+    env.DB.prepare("SELECT 1 AS yes FROM arcade_scores WHERE user_id = ? AND score_date = ? LIMIT 1").bind(user.id, today).first(),
+    Promise.resolve(claimed),
+    env.DB.prepare("SELECT 1 AS yes FROM arcade_challenges WHERE challenged_id = ? AND status = 'completed' AND completed_score >= target_score AND date(completed_at / 1000, 'unixepoch') = ? LIMIT 1").bind(user.id, today).first()
+  ]);
+  const questIds = ["play", "reward", "challenge"];
+  const questLabels = ["Play a game and submit a score", "Claim your daily reward", "Beat a friend's challenge"];
+  const questDetails = questChecks.map((check, index) => ({ id: questIds[index], label: questLabels[index], complete: !!check }));
+  const questClaims = await Promise.all(questIds.map((id) => env.DB.prepare("SELECT 1 AS yes FROM arcade_claims WHERE user_id = ? AND claim_date = ?").bind(user.id, today + ":quest:" + id).first()));
+  const questsHtml = '<ul class="arcade-list">' + questDetails.map((quest, index) =>
+    '<li><strong>' + (quest.complete ? '✓ ' : '○ ') + escapeHtml(quest.label) + '</strong><p>' +
+    (quest.complete ? (questClaims[index] ? 'Reward claimed' : 'Complete · claim +15 XP') : 'Not completed yet') +
+    '</p>' + (quest.complete && !questClaims[index] ? '<form method="post" action="/arcade"><input type="hidden" name="action" value="quest"><input type="hidden" name="quest" value="' + quest.id + '"><button type="submit">Claim 15 XP</button></form>' : '') + '</li>'
+  ).join('') + '</ul>';
   const scoreMap: Record<string, number> = {};
   scores.results.forEach((r) => { scoreMap[r.game] = r.score; });
   const leaderboard = await env.DB.prepare("SELECT u.username, p.xp FROM arcade_profiles p JOIN users u ON u.id = p.user_id ORDER BY p.xp DESC, u.username ASC LIMIT 10").all<{ username: string; xp: number }>();
@@ -744,7 +777,9 @@ if (path === "/arcade") {
     reward: ["Daily reward claimed: +25 XP!", "ok"], claimed: ["You already claimed today's reward.", "error"],
     "score-saved": ["Score saved and XP added.", "ok"], "score-once": ["You already submitted a score for that game today.", "error"],
     invalid: ["That score or game was not valid.", "error"], "challenge-invalid": ["Choose an existing friend, game, and valid target score.", "error"],
-    "challenge-sent": ["Friend challenge sent!", "ok"], "challenge-done": ["Challenge result submitted.", "ok"]
+    "challenge-sent": ["Friend challenge sent!", "ok"], "challenge-done": ["Challenge result submitted.", "ok"],
+    "quest-reward": ["Daily quest reward claimed: +15 XP!", "ok"], "quest-claimed": ["You already claimed that quest reward.", "error"],
+    "quest-incomplete": ["Finish the quest before claiming its reward.", "error"], "quest-invalid": ["That quest was not valid.", "error"]
   };
   const feedback = messages[n] ? notice(messages[n][0], messages[n][1]) : "";
   const html = el("p", 'class="hint"', '<a href="/">Back to dashboard</a> · <a href="/friends">Friends</a>') +
@@ -755,6 +790,7 @@ if (path === "/arcade") {
     '<h3>Daily reward</h3><p>Claim 25 XP once each day.</p>' +
     '<form method="post" action="/arcade"><input type="hidden" name="action" value="claim"><button type="submit"' + (claimed ? ' disabled' : '') + '>' + (claimed ? "Claimed today" : "Claim daily reward") + '</button></form>' +
     '<h3>Daily challenge · ' + escapeHtml(today) + '</h3><p>Play any game and submit a score today to complete your daily challenge.</p>' +
+    '<h3>Daily quests</h3><p class="hint">Complete quests to earn an extra 15 XP each.</p>' + questsHtml +
     '<h3>Submit a game score</h3><p class="hint">One score per game each day. Scores earn up to 100 XP.</p>' +
     '<form method="post" action="/arcade" class="arcade-form"><label>Game <select name="game" required>' + gameOptions + '</select></label><label>Score <input type="number" name="score" min="0" max="100000" required></label><button type="submit" name="action" value="score">Save score</button></form>' +
     '<h3>Challenge a friend</h3><form method="post" action="/arcade" class="arcade-form"><input type="hidden" name="action" value="challenge"><label>Friend username <input name="friend" maxlength="20" required></label><label>Game <select name="game">' + gameOptions + '</select></label><label>Target score <input type="number" name="target_score" min="1" max="100000" required></label><button type="submit">Send challenge</button></form>' +
