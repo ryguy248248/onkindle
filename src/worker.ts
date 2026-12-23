@@ -719,6 +719,9 @@ if (path === "/friends") {
   const memberLinks = (rows: Array<{ username: string }>) => rows.length
     ? '<ul class="update-list">' + rows.map((row) => '<li><a href="/u/' + encodeURIComponent(row.username) + '">' + escapeHtml(row.username) + '</a></li>').join("") + '</ul>'
     : '<p class="hint">None yet.</p>';
+  const friendsHtml = friends.results.length
+    ? '<ul class="update-list">' + friends.results.map((row) => '<li><a href="/u/' + encodeURIComponent(row.username) + '">' + escapeHtml(row.username) + '</a><form method="post" action="/friends" class="inline"><input type="hidden" name="username" value="' + escapeHtml(row.username) + '"><button name="action" value="remove" type="submit" class="link">Remove</button></form></li>').join("") + '</ul>'
+    : '<p class="hint">No friends yet. Send someone a friend request to get started.</p>';
   const incomingHtml = incoming.results.length
     ? '<ul class="update-list">' + incoming.results.map((row) => '<li><a href="/u/' + encodeURIComponent(row.username) + '">' + escapeHtml(row.username) + '</a><form method="post" action="/friends" class="inline"><input type="hidden" name="username" value="' + escapeHtml(row.username) + '"><button name="action" value="accept" type="submit">Accept</button> <button name="action" value="decline" type="submit" class="secondary">Decline</button></form></li>').join("") + '</ul>'
     : '<p class="hint">No new friend requests.</p>';
@@ -730,7 +733,7 @@ if (path === "/friends") {
     '<form method="post" action="/friends" class="update-form"><label>Member username <input name="username" type="text" maxlength="20" placeholder="Enter a username" required></label><div class="pixel-actions"><button name="action" value="follow" type="submit">Follow</button><button name="action" value="request" type="submit" class="secondary">Add friend</button><button name="action" value="unfollow" type="submit" class="secondary">Unfollow</button></div></form>' +
     el("h3", 'class="role-directory"', "Friend requests") + incomingHtml +
     el("h3", 'class="role-directory"', "Sent requests") + memberLinks(outgoing.results) +
-    el("h3", 'class="role-directory"', "Friends (" + friends.results.length + ")") + memberLinks(friends.results) +
+    el("h3", 'class="role-directory"', "Friends (" + friends.results.length + ")") + friendsHtml +
     el("h3", 'class="role-directory"', "Following (" + following.results.length + ")") + memberLinks(following.results) +
     el("h3", 'class="role-directory"', "Followers (" + followers.results.length + ")") + memberLinks(followers.results);
   return page("Friends & Following · onkindle", html);
