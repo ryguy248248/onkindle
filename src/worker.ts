@@ -1999,7 +1999,7 @@ return page("Site updates · onkindle", html);
         const partnerUrl = `/mail?with=${encodeURIComponent(partner.username)}`;
 
         const html =
-          el("p", 'class="hint"', `<a href="/">Back to main chat</a> · <a href="/mail">All DMs</a> · <a href="/u/${encodeURIComponent(partner.username)}">${escapeHtml(partner.username)}'s Profile</a>`) +
+          el("p", 'class="hint"', `<a href="/">Back to main chat</a> · <a href="/mail">All DMs</a> · <a href="/groups">Group Chats</a> · <a href="/u/${encodeURIComponent(partner.username)}">${escapeHtml(partner.username)}'s Profile</a>`) +
           el("h2", "", `DM Chat with ${escapeHtml(partner.username)}`) +
           `<div id="dm-scroll" class="dm-scroll">
             <ul id="dm-messages" class="dm-messages">${msgListHtml}</ul>
@@ -2135,6 +2135,7 @@ return page("Site updates · onkindle", html);
       const html =
         el("p", 'class="hint"', '<a href="/">Back to main chat</a> · <a href="/members">Members</a> · <a href="/neighborhood">Neighborhood</a>') +
         el("h2", "", "Direct Message Chats") +
+        '<a class="home-action" href="/groups"><strong>👥 Group Chats</strong><span class="hint">Create a group, invite friends, and chat together →</span></a>' +
         el("p", 'class="lede"', "Type a member's username to open a live 1-on-1 chat.") +
         feedback +
         `<form method="post" action="/mail" style="display:flex; gap:6px; margin:12px 0;">
