@@ -1450,7 +1450,7 @@ return page("Site updates · onkindle", html);
         const form = await req.formData();
         const action = String(form.get("action") || "");
 
-        if (["follow-user", "unfollow-user", "friend-user", "accept-friend", "decline-friend", "remove-friend"].includes(action)) {
+        if (["follow-user", "unfollow-user", "friend-user", "accept-friend", "decline-friend", "remove-friend", "cancel-friend"].includes(action)) {
           if (isOwner) return redirect(profileUrl);
           const now = Date.now();
           if (action === "follow-user") {
@@ -1468,6 +1468,8 @@ return page("Site updates · onkindle", html);
               await env.DB.prepare("INSERT OR IGNORE INTO user_follows (follower_id, followed_id, created_at) VALUES (?, ?, ?)").bind(targetUser.id, user.id, now).run();
             }
             if (pending) await env.DB.prepare("DELETE FROM friend_requests WHERE requester_id = ? AND recipient_id = ?").bind(targetUser.id, user.id).run();
+          } else if (action === "cancel-friend") {
+            await env.DB.prepare("DELETE FROM friend_requests WHERE requester_id = ? AND recipient_id = ?").bind(user.id, targetUser.id).run();
           } else if (action === "remove-friend") {
             await env.DB.prepare("DELETE FROM friendships WHERE user_id = ? AND friend_id = ?").bind(user.id, targetUser.id).run();
             await env.DB.prepare("DELETE FROM friendships WHERE user_id = ? AND friend_id = ?").bind(targetUser.id, user.id).run();
@@ -1567,7 +1569,7 @@ return page("Site updates · onkindle", html);
         ? '<div class="pixel-actions"><form method="post" action="' + profileUrl + '" class="inline"><button name="action" value="' + (followState ? "unfollow-user" : "follow-user") + '" type="submit">' + (followState ? "Unfollow" : "Follow") + '</button></form>' +
           (friendState ? '<form method="post" action="' + profileUrl + '" class="inline"><button name="action" value="remove-friend" type="submit" class="secondary">Remove friend</button></form>'
             : receivedRequest ? '<form method="post" action="' + profileUrl + '" class="inline"><button name="action" value="accept-friend" type="submit">Accept friend request</button><button name="action" value="decline-friend" type="submit" class="secondary">Decline</button></form>'
-            : sentRequest ? '<span class="hint">Friend request sent</span>'
+            : sentRequest ? '<form method="post" action="' + profileUrl + '" class="inline"><button name="action" value="cancel-friend" type="submit" class="secondary">Cancel request</button></form>'
             : '<form method="post" action="' + profileUrl + '" class="inline"><button name="action" value="friend-user" type="submit" class="secondary">Add friend</button></form>') + '</div>'
         : user ? '<p class="hint">This is your profile.</p>' : '<p class="hint"><a href="/">Log in</a> to follow or add friends.</p>';
 
