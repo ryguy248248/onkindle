@@ -658,6 +658,84 @@ await env.DB.prepare("INSERT INTO messages (user_id, author, body, created_at) V
 return wantsJson ? Response.json({ ok: true }, { status: 201 }) : redirect("/");
 }
 }
+
+if (path === "/friends") {
+  if (!user) return redirect("/");
+  if (req.method !== "GET" && req.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, POST" } });
+  if (req.method === "POST") {
+    if (!isSameOrigin(req)) return new Response("Forbidden", { status: 403 });
+    const form = await req.formData();
+    const action = String(form.get("action") || "");
+    const targetName = String(form.get("username") || "").trim();
+    const target = targetName ? await env.DB.prepare("SELECT id, username FROM users WHERE lower(username) = lower(?)").bind(targetName).first<{ id: string; username: string }>() : null;
+    if (!target || target.id === user.id) return redirect("/friends?n=missing");
+    if (action === "follow") {
+      await env.DB.prepare("INSERT OR IGNORE INTO user_follows (follower_id, followed_id, created_at) VALUES (?, ?, ?)").bind(user.id, target.id, Date.now()).run();
+      return redirect("/friends?n=followed");
+    }
+    if (action === "unfollow") {
+      await env.DB.prepare("DELETE FROM user_follows WHERE follower_id = ? AND followed_id = ?").bind(user.id, target.id).run();
+      return redirect("/friends?n=unfollowed");
+    }
+    if (action === "request") {
+      const existing = await env.DB.prepare("SELECT 1 AS yes FROM friendships WHERE user_id = ? AND friend_id = ?").bind(user.id, target.id).first();
+      if (!existing) await env.DB.prepare("INSERT OR IGNORE INTO friend_requests (requester_id, recipient_id, created_at) VALUES (?, ?, ?)").bind(user.id, target.id, Date.now()).run();
+      return redirect("/friends?n=requested");
+    }
+    if (action === "accept" || action === "decline") {
+      const pending = await env.DB.prepare("SELECT requester_id FROM friend_requests WHERE requester_id = ? AND recipient_id = ?").bind(target.id, user.id).first();
+      if (!pending) return redirect("/friends?n=missing");
+      if (action === "accept") {
+        await env.DB.prepare("INSERT OR IGNORE INTO friendships (user_id, friend_id, created_at) VALUES (?, ?, ?)").bind(user.id, target.id, Date.now()).run();
+        await env.DB.prepare("INSERT OR IGNORE INTO friendships (user_id, friend_id, created_at) VALUES (?, ?, ?)").bind(target.id, user.id, Date.now()).run();
+        await env.DB.prepare("INSERT OR IGNORE INTO user_follows (follower_id, followed_id, created_at) VALUES (?, ?, ?)").bind(user.id, target.id, Date.now()).run();
+        await env.DB.prepare("INSERT OR IGNORE INTO user_follows (follower_id, followed_id, created_at) VALUES (?, ?, ?)").bind(target.id, user.id, Date.now()).run();
+      }
+      await env.DB.prepare("DELETE FROM friend_requests WHERE requester_id = ? AND recipient_id = ?").bind(target.id, user.id).run();
+      return redirect(action === "accept" ? "/friends?n=accepted" : "/friends?n=declined");
+    }
+    if (action === "remove") {
+      await env.DB.prepare("DELETE FROM friendships WHERE user_id = ? AND friend_id = ?").bind(user.id, target.id).run();
+      await env.DB.prepare("DELETE FROM friendships WHERE user_id = ? AND friend_id = ?").bind(target.id, user.id).run();
+      return redirect("/friends?n=removed");
+    }
+    return redirect("/friends?n=missing");
+  }
+  const n = url.searchParams.get("n");
+  const feedback = n === "followed" ? notice("Now following that member.")
+    : n === "unfollowed" ? notice("Unfollowed that member.")
+    : n === "requested" ? notice("Friend request sent.")
+    : n === "accepted" ? notice("Friend request accepted.")
+    : n === "declined" ? notice("Friend request declined.")
+    : n === "removed" ? notice("Friend removed.")
+    : n === "missing" ? notice("That member could not be found, or the request is no longer available.", "error") : "";
+  const [friends, following, followers, incoming, outgoing] = await Promise.all([
+    env.DB.prepare("SELECT u.username FROM friendships f JOIN users u ON u.id = f.friend_id WHERE f.user_id = ? ORDER BY lower(u.username)").bind(user.id).all<{ username: string }>(),
+    env.DB.prepare("SELECT u.username FROM user_follows f JOIN users u ON u.id = f.followed_id WHERE f.follower_id = ? ORDER BY lower(u.username)").bind(user.id).all<{ username: string }>(),
+    env.DB.prepare("SELECT u.username FROM user_follows f JOIN users u ON u.id = f.follower_id WHERE f.followed_id = ? ORDER BY lower(u.username)").bind(user.id).all<{ username: string }>(),
+    env.DB.prepare("SELECT u.username FROM friend_requests r JOIN users u ON u.id = r.requester_id WHERE r.recipient_id = ? ORDER BY r.created_at DESC").bind(user.id).all<{ username: string }>(),
+    env.DB.prepare("SELECT u.username FROM friend_requests r JOIN users u ON u.id = r.recipient_id WHERE r.requester_id = ? ORDER BY r.created_at DESC").bind(user.id).all<{ username: string }>(),
+  ]);
+  const memberLinks = (rows: Array<{ username: string }>) => rows.length
+    ? '<ul class="update-list">' + rows.map((row) => '<li><a href="/u/' + encodeURIComponent(row.username) + '">' + escapeHtml(row.username) + '</a></li>').join("") + '</ul>'
+    : '<p class="hint">None yet.</p>';
+  const incomingHtml = incoming.results.length
+    ? '<ul class="update-list">' + incoming.results.map((row) => '<li><a href="/u/' + encodeURIComponent(row.username) + '">' + escapeHtml(row.username) + '</a><form method="post" action="/friends" class="inline"><input type="hidden" name="username" value="' + escapeHtml(row.username) + '"><button name="action" value="accept" type="submit">Accept</button> <button name="action" value="decline" type="submit" class="secondary">Decline</button></form></li>').join("") + '</ul>'
+    : '<p class="hint">No new friend requests.</p>';
+  const html =
+    el("p", 'class="hint"', '<a href="/">Back to dashboard</a> · <a href="/members">Members</a>') +
+    el("h2", "", "Friends & Following") +
+    el("p", 'class="lede"', "Follow people to keep up with them, or send a friend request to connect both ways.") +
+    feedback +
+    '<form method="post" action="/friends" class="update-form"><label>Member username <input name="username" type="text" maxlength="20" placeholder="Enter a username" required></label><div class="pixel-actions"><button name="action" value="follow" type="submit">Follow</button><button name="action" value="request" type="submit" class="secondary">Add friend</button><button name="action" value="unfollow" type="submit" class="secondary">Unfollow</button></div></form>' +
+    el("h3", 'class="role-directory"', "Friend requests") + incomingHtml +
+    el("h3", 'class="role-directory"', "Sent requests") + memberLinks(outgoing.results) +
+    el("h3", 'class="role-directory"', "Friends (" + friends.results.length + ")") + memberLinks(friends.results) +
+    el("h3", 'class="role-directory"', "Following (" + following.results.length + ")") + memberLinks(following.results) +
+    el("h3", 'class="role-directory"', "Followers (" + followers.results.length + ")") + memberLinks(followers.results);
+  return page("Friends & Following · onkindle", html);
+}
+
 if (path === "/profile") {
 if (!user) return redirect("/");
 if (req.method === "POST") {
