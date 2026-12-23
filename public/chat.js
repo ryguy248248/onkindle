@@ -140,8 +140,13 @@
         cancel.onclick = function () { item.removeChild(editor); bodyNode.style.display = ""; };
         editor.onsubmit = function () {
           request("POST", "/api/messages/edit", "id=" + encodeURIComponent(item.getAttribute("data-id")) + "&body=" + encodeURIComponent(field.value), function (code, data) {
-            if (code === 200 && data && data.ok) poll();
-            else setStatus((data && ERRORS[data.error]) || "Could not edit that message.");
+            if (code === 200 && data && data.ok) {
+              if (editor.parentNode) editor.parentNode.removeChild(editor);
+              bodyNode.style.display = "";
+              poll();
+            } else {
+              setStatus((data && ERRORS[data.error]) || "Could not edit that message.");
+            }
           });
           return false;
         };
@@ -184,6 +189,8 @@
       if (code === 401) { setStatus(ERRORS.unauthorized); return; }
       if (code !== 200 || !data) { setStatus("Connection lost. Retrying..."); return; }
       if (data.html) {
+        // Do not replace the message list while an inline editor is open.
+        if (findByClass(list, "edit-message-form")) return;
         var followLatest = isAtBottom();
         var empty = document.getElementById("empty");
         if (empty) empty.parentNode.removeChild(empty);
