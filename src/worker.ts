@@ -476,7 +476,7 @@ document.addEventListener("DOMContentLoaded", function () {
             el("p", 'class="composer-hint"', "Messages are limited to 500 characters.")
           )
         );
-           const head = el("noscript", "", voidEl("meta", 'http-equiv="refresh" content="30"')) + el("script", 'src="/chat.js?v=global-typing-1" defer', "") + `<style>.send-controls{display:block!important;overflow:visible!important;}.send-controls input{display:block;width:100%;box-sizing:border-box;margin-bottom:6px;}.send-controls button{display:inline-block!important;width:auto!important;min-width:72px;padding:8px 16px!important;overflow:visible!important;}</style>` +
+           const head = el("noscript", "", voidEl("meta", 'http-equiv="refresh" content="30"')) + el("script", 'src="/chat.js?v=global-typing-1" defer', "") + `<style>.send-controls{display:flex!important;align-items:stretch!important;gap:10px!important;width:100%;box-sizing:border-box;overflow:visible!important;}.send-controls input{display:block!important;flex:1 1 auto!important;min-width:0!important;width:100%!important;height:54px!important;box-sizing:border-box!important;margin:0!important;padding:12px 16px!important;font-size:19px!important;}.send-controls button{display:inline-flex!important;align-items:center;justify-content:center;width:auto!important;min-width:96px!important;min-height:54px!important;padding:10px 20px!important;margin:0!important;font-size:18px!important;overflow:visible!important;}@media(max-width:380px){.send-controls{gap:6px!important}.send-controls button{min-width:72px!important;padding:8px 10px!important}}</style>` +
 
                    `<script>
       (function() {
