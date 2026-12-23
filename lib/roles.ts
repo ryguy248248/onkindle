@@ -24,7 +24,9 @@ export function roleLevel(roles: readonly string[] | undefined): number {
 }
 
 export function namedRoles(roles: readonly string[] | undefined): string[] {
-  return (["owner", ...staffRoles] as const).filter((role) => roles?.includes(role)).map((role) => roleLabels[role]);
+  const builtIn = (["owner", ...staffRoles] as const).filter((role) => roles?.includes(role)).map((role) => roleLabels[role]);
+  const custom = roles?.filter((role) => role.startsWith("custom:")).map((role) => role.slice(7)).filter(Boolean) ?? [];
+  return [...builtIn, ...custom];
 }
 
 export function replaceManagedRoles(existing: readonly string[] | undefined, requested: readonly FormDataEntryValue[]): string[] | null {
