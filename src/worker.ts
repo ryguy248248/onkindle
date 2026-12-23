@@ -1648,7 +1648,9 @@ return page("Site updates · onkindle", html);
           if (isOwner) return redirect(profileUrl);
           const now = Date.now();
           if (action === "follow-user") {
+            const existed = await env.DB.prepare("SELECT 1 AS yes FROM user_follows WHERE follower_id = ? AND followed_id = ?").bind(user.id,targetUser.id).first();
             await env.DB.prepare("INSERT OR IGNORE INTO user_follows (follower_id, followed_id, created_at) VALUES (?, ?, ?)").bind(user.id, targetUser.id, now).run();
+            if (!existed) await env.DB.prepare("INSERT INTO notifications (recipient_id,actor_name,kind,detail,created_at) VALUES (?,?,'follow','',?)").bind(targetUser.id,user.username,now).run();
           } else if (action === "unfollow-user") {
             await env.DB.prepare("DELETE FROM user_follows WHERE follower_id = ? AND followed_id = ?").bind(user.id, targetUser.id).run();
           } else if (action === "friend-user") {
@@ -1662,7 +1664,9 @@ return page("Site updates · onkindle", html);
               await env.DB.prepare("DELETE FROM friend_requests WHERE requester_id = ? AND recipient_id = ?").bind(targetUser.id, user.id).run();
               await env.DB.prepare("DELETE FROM friend_requests WHERE requester_id = ? AND recipient_id = ?").bind(user.id, targetUser.id).run();
             } else if (!alreadyFriends) {
+              const prior = await env.DB.prepare("SELECT 1 AS yes FROM friend_requests WHERE requester_id = ? AND recipient_id = ?").bind(user.id,targetUser.id).first();
               await env.DB.prepare("INSERT OR IGNORE INTO friend_requests (requester_id, recipient_id, created_at) VALUES (?, ?, ?)").bind(user.id, targetUser.id, now).run();
+              if (!prior) await env.DB.prepare("INSERT INTO notifications (recipient_id,actor_name,kind,detail,created_at) VALUES (?,?, 'friend','',?)").bind(targetUser.id,user.username,now).run();
             }
           } else if (action === "accept-friend" || action === "decline-friend") {
             const pending = await env.DB.prepare("SELECT 1 AS yes FROM friend_requests WHERE requester_id = ? AND recipient_id = ?").bind(targetUser.id, user.id).first();
