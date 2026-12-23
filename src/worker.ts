@@ -1476,7 +1476,18 @@ return page("Site updates · onkindle", html);
           } else if (action === "unfollow-user") {
             await env.DB.prepare("DELETE FROM user_follows WHERE follower_id = ? AND followed_id = ?").bind(user.id, targetUser.id).run();
           } else if (action === "friend-user") {
-            await env.DB.prepare("INSERT OR IGNORE INTO friend_requests (requester_id, recipient_id, created_at) VALUES (?, ?, ?)").bind(user.id, targetUser.id, now).run();
+            const alreadyFriends = await env.DB.prepare("SELECT 1 AS yes FROM friendships WHERE user_id = ? AND friend_id = ?").bind(user.id, targetUser.id).first();
+            const reciprocal = await env.DB.prepare("SELECT 1 AS yes FROM friend_requests WHERE requester_id = ? AND recipient_id = ?").bind(targetUser.id, user.id).first();
+            if (!alreadyFriends && reciprocal) {
+              await env.DB.prepare("INSERT OR IGNORE INTO friendships (user_id, friend_id, created_at) VALUES (?, ?, ?)").bind(user.id, targetUser.id, now).run();
+              await env.DB.prepare("INSERT OR IGNORE INTO friendships (user_id, friend_id, created_at) VALUES (?, ?, ?)").bind(targetUser.id, user.id, now).run();
+              await env.DB.prepare("INSERT OR IGNORE INTO user_follows (follower_id, followed_id, created_at) VALUES (?, ?, ?)").bind(user.id, targetUser.id, now).run();
+              await env.DB.prepare("INSERT OR IGNORE INTO user_follows (follower_id, followed_id, created_at) VALUES (?, ?, ?)").bind(targetUser.id, user.id, now).run();
+              await env.DB.prepare("DELETE FROM friend_requests WHERE requester_id = ? AND recipient_id = ?").bind(targetUser.id, user.id).run();
+              await env.DB.prepare("DELETE FROM friend_requests WHERE requester_id = ? AND recipient_id = ?").bind(user.id, targetUser.id).run();
+            } else if (!alreadyFriends) {
+              await env.DB.prepare("INSERT OR IGNORE INTO friend_requests (requester_id, recipient_id, created_at) VALUES (?, ?, ?)").bind(user.id, targetUser.id, now).run();
+            }
           } else if (action === "accept-friend" || action === "decline-friend") {
             const pending = await env.DB.prepare("SELECT 1 AS yes FROM friend_requests WHERE requester_id = ? AND recipient_id = ?").bind(targetUser.id, user.id).first();
             if (pending && action === "accept-friend") {
