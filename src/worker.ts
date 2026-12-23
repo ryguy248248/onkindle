@@ -673,11 +673,20 @@ if (path === "/arcade") {
     if (action === "claim") {
       const already = await env.DB.prepare("SELECT 1 AS yes FROM arcade_claims WHERE user_id = ? AND claim_date = ?").bind(user.id, today).first();
       if (already) return redirect("/arcade?n=claimed");
+      const history = await env.DB.prepare("SELECT claim_date FROM arcade_claims WHERE user_id = ? AND claim_date GLOB '????-??-??' ORDER BY claim_date DESC LIMIT 60").bind(user.id).all<{ claim_date: string }>();
+      const claimedDates = new Set(history.results.map((row) => row.claim_date));
+      let streak = 0;
+      const checkDate = new Date(Date.now() - 86400000);
+      while (claimedDates.has(checkDate.toISOString().slice(0, 10)) && streak < 30) {
+        streak++;
+        checkDate.setUTCDate(checkDate.getUTCDate() - 1);
+      }
+      const rewardXp = 25 + Math.min(25, streak * 5);
       await env.DB.batch([
-        env.DB.prepare("INSERT INTO arcade_claims (user_id, claim_date, xp, created_at) VALUES (?, ?, 25, ?)").bind(user.id, today, Date.now()),
-        env.DB.prepare("INSERT INTO arcade_profiles (user_id, xp, updated_at) VALUES (?, 25, ?) ON CONFLICT(user_id) DO UPDATE SET xp = xp + 25, updated_at = excluded.updated_at").bind(user.id, Date.now())
+        env.DB.prepare("INSERT INTO arcade_claims (user_id, claim_date, xp, created_at) VALUES (?, ?, ?, ?)").bind(user.id, today, rewardXp, Date.now()),
+        env.DB.prepare("INSERT INTO arcade_profiles (user_id, xp, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET xp = xp + excluded.xp, updated_at = excluded.updated_at").bind(user.id, rewardXp, Date.now())
       ]);
-      return redirect("/arcade?n=reward");
+      return redirect("/arcade?n=reward-" + rewardXp);
     }
     if (action === "spin") {
       const spinDate = today + ":spin";
@@ -786,7 +795,7 @@ if (path === "/arcade") {
   }).join("")) : el("p", 'class="hint"', "No friend challenges yet.");
   const n = url.searchParams.get("n") || "";
   const messages: Record<string, [string, "ok" | "error"]> = {
-    reward: ["Daily reward claimed: +25 XP!", "ok"], claimed: ["You already claimed today's reward.", "error"],
+    claimed: ["You already claimed today's reward.", "error"],
     "score-saved": ["Score saved and XP added.", "ok"], "score-once": ["You already submitted a score for that game today.", "error"],
     invalid: ["That score or game was not valid.", "error"], "challenge-invalid": ["Choose an existing friend, game, and valid target score.", "error"],
     "challenge-sent": ["Friend challenge sent!", "ok"], "challenge-done": ["Challenge result submitted.", "ok"],
@@ -794,6 +803,7 @@ if (path === "/arcade") {
     "quest-incomplete": ["Finish the quest before claiming its reward.", "error"], "quest-invalid": ["That quest was not valid.", "error"],
     "spin-used": ["You already used today's XP spin.", "error"]
   };
+  if (n.startsWith("reward-") && /^reward-\d+$/.test(n)) messages[n] = ["Daily reward claimed: +" + n.slice(7) + " XP!", "ok"];
   if (n.startsWith("spin-") && /^spin-\d+$/.test(n)) messages[n] = ["Your daily spin earned +" + n.slice(5) + " XP!", "ok"];
   const feedback = messages[n] ? notice(messages[n][0], messages[n][1]) : "";
   const html = el("p", 'class="hint"', '<a href="/">Back to dashboard</a> · <a href="/friends">Friends</a>') +
@@ -801,7 +811,7 @@ if (path === "/arcade") {
     el("p", 'class="lede"', "Play games, earn XP, unlock achievements, and challenge friends.") +
     feedback +
     '<section class="arcade-stats"><div><strong>Level ' + level + '</strong><span>' + xp + ' XP total</span></div><div><strong>' + (100 - (xp % 100)) + ' XP</strong><span>to next level</span></div></section>' +
-    '<h3>Daily reward</h3><p>Claim 25 XP once each day.</p>' +
+    '<h3>Daily reward streak</h3><p>Claim daily to build a streak. Each consecutive day adds +5 XP, up to +50 XP per claim.</p>' +
     '<form method="post" action="/arcade"><input type="hidden" name="action" value="claim"><button type="submit"' + (claimed ? ' disabled' : '') + '>' + (claimed ? "Claimed today" : "Claim daily reward") + '</button></form>' +
     '<h3>Daily XP spin</h3><p class="hint">Spin once a day to win a random 10–50 XP bonus.</p>' +
     '<form method="post" action="/arcade"><input type="hidden" name="action" value="spin"><button type="submit"' + (spinClaimed ? ' disabled' : '') + '>' + (spinClaimed ? "Already spun today" : "🎲 Spin for XP") + '</button></form>' +
