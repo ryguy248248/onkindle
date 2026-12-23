@@ -1450,6 +1450,31 @@ return page("Site updates · onkindle", html);
         const form = await req.formData();
         const action = String(form.get("action") || "");
 
+        if (["follow-user", "unfollow-user", "friend-user", "accept-friend", "decline-friend", "remove-friend"].includes(action)) {
+          if (isOwner) return redirect(profileUrl);
+          const now = Date.now();
+          if (action === "follow-user") {
+            await env.DB.prepare("INSERT OR IGNORE INTO user_follows (follower_id, followed_id, created_at) VALUES (?, ?, ?)").bind(user.id, targetUser.id, now).run();
+          } else if (action === "unfollow-user") {
+            await env.DB.prepare("DELETE FROM user_follows WHERE follower_id = ? AND followed_id = ?").bind(user.id, targetUser.id).run();
+          } else if (action === "friend-user") {
+            await env.DB.prepare("INSERT OR IGNORE INTO friend_requests (requester_id, recipient_id, created_at) VALUES (?, ?, ?)").bind(user.id, targetUser.id, now).run();
+          } else if (action === "accept-friend" || action === "decline-friend") {
+            const pending = await env.DB.prepare("SELECT 1 AS yes FROM friend_requests WHERE requester_id = ? AND recipient_id = ?").bind(targetUser.id, user.id).first();
+            if (pending && action === "accept-friend") {
+              await env.DB.prepare("INSERT OR IGNORE INTO friendships (user_id, friend_id, created_at) VALUES (?, ?, ?)").bind(user.id, targetUser.id, now).run();
+              await env.DB.prepare("INSERT OR IGNORE INTO friendships (user_id, friend_id, created_at) VALUES (?, ?, ?)").bind(targetUser.id, user.id, now).run();
+              await env.DB.prepare("INSERT OR IGNORE INTO user_follows (follower_id, followed_id, created_at) VALUES (?, ?, ?)").bind(user.id, targetUser.id, now).run();
+              await env.DB.prepare("INSERT OR IGNORE INTO user_follows (follower_id, followed_id, created_at) VALUES (?, ?, ?)").bind(targetUser.id, user.id, now).run();
+            }
+            if (pending) await env.DB.prepare("DELETE FROM friend_requests WHERE requester_id = ? AND recipient_id = ?").bind(targetUser.id, user.id).run();
+          } else if (action === "remove-friend") {
+            await env.DB.prepare("DELETE FROM friendships WHERE user_id = ? AND friend_id = ?").bind(user.id, targetUser.id).run();
+            await env.DB.prepare("DELETE FROM friendships WHERE user_id = ? AND friend_id = ?").bind(targetUser.id, user.id).run();
+          }
+          return redirect(profileUrl);
+        }
+
         if (action === "update-profile") {
           if (!isOwner) return new Response("Forbidden", { status: 403 });
           const bio = String(form.get("bio") || "").trim().slice(0, 500);
@@ -1527,6 +1552,20 @@ return page("Site updates · onkindle", html);
         .bind(targetUser.id)
         .all<{ id: number; author_id: string; author_name: string; body: string }>();
 
+      const [followState, friendState, sentRequest, receivedRequest] = user && !isOwner ? await Promise.all([
+        env.DB.prepare("SELECT 1 AS yes FROM user_follows WHERE follower_id = ? AND followed_id = ?").bind(user.id, targetUser.id).first(),
+        env.DB.prepare("SELECT 1 AS yes FROM friendships WHERE user_id = ? AND friend_id = ?").bind(user.id, targetUser.id).first(),
+        env.DB.prepare("SELECT 1 AS yes FROM friend_requests WHERE requester_id = ? AND recipient_id = ?").bind(user.id, targetUser.id).first(),
+        env.DB.prepare("SELECT 1 AS yes FROM friend_requests WHERE requester_id = ? AND recipient_id = ?").bind(targetUser.id, user.id).first(),
+      ]) : [null, null, null, null];
+      const socialActions = user && !isOwner
+        ? '<div class="pixel-actions"><form method="post" action="' + profileUrl + '" class="inline"><button name="action" value="' + (followState ? "unfollow-user" : "follow-user") + '" type="submit">' + (followState ? "Unfollow" : "Follow") + '</button></form>' +
+          (friendState ? '<form method="post" action="' + profileUrl + '" class="inline"><button name="action" value="remove-friend" type="submit" class="secondary">Remove friend</button></form>'
+            : receivedRequest ? '<form method="post" action="' + profileUrl + '" class="inline"><button name="action" value="accept-friend" type="submit">Accept friend request</button><button name="action" value="decline-friend" type="submit" class="secondary">Decline</button></form>'
+            : sentRequest ? '<span class="hint">Friend request sent</span>'
+            : '<form method="post" action="' + profileUrl + '" class="inline"><button name="action" value="friend-user" type="submit" class="secondary">Add friend</button></form>') + '</div>'
+        : user ? '<p class="hint">This is your profile.</p>' : '<p class="hint"><a href="/">Log in</a> to follow or add friends.</p>';
+
       const nParam = url.searchParams.get("n");
       const feedback = nParam === "saved" ? notice("Profile updated!")
         : nParam === "signed" ? notice("Note added to guestbook!")
@@ -1581,6 +1620,7 @@ return page("Site updates · onkindle", html);
         el("p", 'class="hint"', '<a href="/">Back to chat</a> · <a href="/members">All Members</a> · <a href="/neighborhood">Neighborhood</a>') +
         el("h2", "", `${escapeHtml(targetUser.username)}'s Profile`) +
         feedback +
+        socialActions +
         `<div class="user-profile-card profile-accent-${escapeHtml(prof?.profile_accent || "classic")}">
           ${prof?.profile_banner ? '<p class="profile-banner">' + escapeHtml(prof.profile_banner) + '</p>' : ''}
           <p style="margin:4px 0;"><strong>Status:</strong> ${statusText}</p>
