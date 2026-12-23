@@ -403,3 +403,18 @@ html[data-home-theme="minimal"] { --home-text:#242424; --home-muted:#666; --home
 .profile-accent-midnight{border-color:#222;background:#e8e8e8}
 @media(prefers-contrast:more){.user-profile-card{border-width:3px}.profile-banner{border-bottom-width:3px}}
 @media(monochrome),(update:slow){.user-profile-card{background:#fff!important;color:#000!important;border:2px solid #000}.profile-banner{background:#fff;color:#000}}
+
+/* Kindle Arcade: responsive, high-contrast and e-ink friendly. */
+.arcade-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+.arcade-stats>div{border:2px solid #000;padding:12px;min-width:0}
+.arcade-stats strong,.arcade-stats span{display:block}
+.arcade-stats strong{font-size:22px}
+.arcade-stats span{font-size:15px}
+.arcade-form{border:2px solid #000;padding:12px;margin:10px 0 18px}
+.arcade-form select{display:block;width:100%;max-width:100%;box-sizing:border-box;padding:9px;border:2px solid #000;background:#fff;color:#000;font:inherit}
+.arcade-list{padding-left:26px}
+.arcade-list li{padding:9px 0;border-bottom:1px solid #888;overflow-wrap:anywhere}
+.arcade-list p{margin:3px 0;font-size:16px}
+.arcade-inline{margin-top:8px}
+.arcade-inline input{max-width:220px}
+@media(max-width:480px){.arcade-stats{grid-template-columns:1fr}.arcade-form{padding:9px}}
