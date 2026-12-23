@@ -372,7 +372,8 @@ export default {
           el("div", 'class="home-action-grid"',
             el("a", 'class="home-action home-action-primary" href="/chat"', el("span", 'class="home-action-icon"', "↗") + el("strong", "", "Global chat") + el("span", "", "Talk with everyone")) +
             el("a", 'class="home-action" href="/arcade"', el("span", 'class="home-action-icon"', "🏆") + el("strong", "", "Kindle Arcade") + el("span", "", "XP, rewards and challenges")) +
-            el("a", 'class="home-action" href="/neighborhood"', el("span", 'class="home-action-icon"', "⌂") + el("strong", "", "Neighborhood") + el("span", "", "Posts and conversations"))
+            el("a", 'class="home-action" href="/neighborhood"', el("span", 'class="home-action-icon"', "⌂") + el("strong", "", "Neighborhood") + el("span", "", "Posts and conversations")) +
+            el("a", 'class="home-action" href="/groups"', el("span", 'class="home-action-icon"', "👥") + el("strong", "", "Group chats") + el("span", "", "Chat with your people"))
           )
         ) +
         el("section", 'class="home-section"',
@@ -2440,6 +2441,118 @@ el("h3", 'class="role-directory"', "Chat accounts") +
 listSection;
 return page("Mod panel · onkindle", html + banList);
 }
+
+if (path === "/groups") {
+  if (!user) return redirect("/");
+  if (req.method !== "GET" && req.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, POST" } });
+
+  // Keep this feature self-initializing so it works on the existing D1 database
+  // without requiring a separate manual SQL step.
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS chat_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created_by TEXT NOT NULL, created_at INTEGER NOT NULL)").run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS chat_group_members (group_id INTEGER NOT NULL, user_id TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'member', joined_at INTEGER NOT NULL, PRIMARY KEY (group_id, user_id))").run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS chat_group_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, group_id INTEGER NOT NULL, user_id TEXT NOT NULL, author TEXT NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_chat_group_messages_group ON chat_group_messages (group_id, id)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_chat_group_members_user ON chat_group_members (user_id, group_id)").run();
+
+  if (req.method === "POST") {
+    if (!isSameOrigin(req)) return new Response("Forbidden", { status: 403 });
+    const form = await req.formData();
+    const action = String(form.get("action") || "");
+    const groupId = Number(form.get("group_id") || 0);
+    if (action === "create") {
+      const name = String(form.get("name") || "").trim().replace(/\s+/g, " ");
+      if (name.length < 2 || name.length > 40) return redirect("/groups?n=invalid");
+      const now = Date.now();
+      const result = await env.DB.prepare("INSERT INTO chat_groups (name, created_by, created_at) VALUES (?, ?, ?)").bind(name, user.id, now).run();
+      const newId = Number(result.meta?.last_row_id || 0);
+      if (!newId) return redirect("/groups?n=invalid");
+      await env.DB.prepare("INSERT INTO chat_group_members (group_id, user_id, role, joined_at) VALUES (?, ?, 'owner', ?)").bind(newId, user.id, now).run();
+      return redirect("/groups?id=" + newId);
+    }
+    const membership = Number.isSafeInteger(groupId) && groupId > 0
+      ? await env.DB.prepare("SELECT role FROM chat_group_members WHERE group_id = ? AND user_id = ?").bind(groupId, user.id).first<{ role: string }>()
+      : null;
+    if (!membership) return redirect("/groups?n=denied");
+    if (action === "send") {
+      const body = String(form.get("body") || "").trim();
+      if (!body || body.length > 500) return redirect("/groups?id=" + groupId + "&n=invalid");
+      const recent = await env.DB.prepare("SELECT id FROM chat_group_messages WHERE group_id = ? AND user_id = ? AND created_at > ? LIMIT 1").bind(groupId, user.id, Date.now() - 1800).first();
+      if (recent) return redirect("/groups?id=" + groupId + "&n=slow");
+      await env.DB.prepare("INSERT INTO chat_group_messages (group_id, user_id, author, body, created_at) VALUES (?, ?, ?, ?, ?)").bind(groupId, user.id, user.username, body, Date.now()).run();
+      return redirect("/groups?id=" + groupId);
+    }
+    if (action === "invite") {
+      if (membership.role !== "owner" && membership.role !== "admin") return new Response("Only group admins can invite members.", { status: 403 });
+      const name = String(form.get("username") || "").trim();
+      const target = await env.DB.prepare("SELECT id FROM users WHERE lower(username) = lower(?)").bind(name).first<{ id: string }>();
+      if (!target) return redirect("/groups?id=" + groupId + "&n=missing");
+      await env.DB.prepare("INSERT OR IGNORE INTO chat_group_members (group_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)").bind(groupId, target.id, Date.now()).run();
+      return redirect("/groups?id=" + groupId + "&n=invited");
+    }
+    if (action === "leave") {
+      if (membership.role === "owner") return redirect("/groups?id=" + groupId + "&n=owner");
+      await env.DB.prepare("DELETE FROM chat_group_members WHERE group_id = ? AND user_id = ?").bind(groupId, user.id).run();
+      return redirect("/groups?n=left");
+    }
+    if (action === "delete") {
+      if (membership.role !== "owner") return new Response("Only the group owner can delete this group.", { status: 403 });
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM chat_group_messages WHERE group_id = ?").bind(groupId),
+        env.DB.prepare("DELETE FROM chat_group_members WHERE group_id = ?").bind(groupId),
+        env.DB.prepare("DELETE FROM chat_groups WHERE id = ? AND created_by = ?").bind(groupId, user.id)
+      ]);
+      return redirect("/groups?n=deleted");
+    }
+    return redirect("/groups?id=" + groupId);
+  }
+
+  const n = url.searchParams.get("n") || "";
+  const feedback = n === "invalid" ? notice("Use a group name and message within the character limits.", "error")
+    : n === "slow" ? notice("Please wait a moment before sending another message.", "error")
+    : n === "missing" ? notice("That username was not found.", "error")
+    : n === "invited" ? notice("Member added to the group.")
+    : n === "left" ? notice("You left the group.")
+    : n === "deleted" ? notice("Group deleted.")
+    : n === "owner" ? notice("The owner must delete the group or transfer ownership first.", "error")
+    : n === "denied" ? notice("You are not a member of that group.", "error") : "";
+  const selectedId = Number(url.searchParams.get("id") || 0);
+  const selected = Number.isSafeInteger(selectedId) && selectedId > 0
+    ? await env.DB.prepare("SELECT id, name, created_by FROM chat_groups WHERE id = ?").bind(selectedId).first<{ id: number; name: string; created_by: string }>()
+    : null;
+  if (selected) {
+    const membership = await env.DB.prepare("SELECT role FROM chat_group_members WHERE group_id = ? AND user_id = ?").bind(selected.id, user.id).first<{ role: string }>();
+    if (!membership) return redirect("/groups?n=denied");
+    const [members, messages] = await Promise.all([
+      env.DB.prepare("SELECT u.username, m.role FROM chat_group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ? ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, lower(u.username)").bind(selected.id).all<{ username: string; role: string }>(),
+      env.DB.prepare("SELECT author, body, created_at FROM chat_group_messages WHERE group_id = ? ORDER BY id DESC LIMIT 100").bind(selected.id).all<{ author: string; body: string; created_at: number }>()
+    ]);
+    const memberHtml = members.results.map((m) => "<li><strong>" + escapeHtml(m.username) + "</strong> <span class=\"hint\">" + escapeHtml(m.role) + "</span></li>").join("");
+    const messageHtml = messages.results.slice().reverse().map((m) => '<li class="group-message"><strong>' + escapeHtml(m.author) + '</strong><p>' + escapeHtml(m.body) + '</p><span class="hint">' + escapeHtml(updateDate(m.created_at)) + '</span></li>').join("");
+    const ownerControls = membership.role === "owner" || membership.role === "admin"
+      ? '<form method="post" action="/groups" class="role-form"><input type="hidden" name="group_id" value="' + selected.id + '"><input type="hidden" name="action" value="invite"><label>Add member by username <input name="username" maxlength="20" required></label><button type="submit">Add member</button></form>'
+      : "";
+    const deleteControl = membership.role === "owner"
+      ? '<form method="post" action="/groups" class="inline" onsubmit="return confirm(\'Delete this group and its messages?\')"><input type="hidden" name="group_id" value="' + selected.id + '"><button class="secondary" name="action" value="delete" type="submit">Delete group</button></form>'
+      : '<form method="post" action="/groups" class="inline"><input type="hidden" name="group_id" value="' + selected.id + '"><button class="secondary" name="action" value="leave" type="submit">Leave group</button></form>';
+    const html = el("p", 'class="hint"', '<a href="/">Dashboard</a> · <a href="/groups">All group chats</a> · <a href="/mail">Direct messages</a>') +
+      el("h2", "", escapeHtml(selected.name)) + feedback +
+      '<section class="group-chat-layout"><div><h3>Messages</h3><ul class="group-message-list">' + (messageHtml || '<li class="hint">No messages yet. Start the conversation!</li>') + '</ul>' +
+      '<form method="post" action="/groups" class="update-form"><input type="hidden" name="group_id" value="' + selected.id + '"><input type="hidden" name="action" value="send"><label>Message <textarea name="body" rows="3" maxlength="500" required placeholder="Write to the group..."></textarea></label><button type="submit">Send message</button></form></div>' +
+      '<aside><h3>Members (' + members.results.length + ')</h3><ul class="role-list">' + memberHtml + '</ul>' + ownerControls + deleteControl + '</aside></section>';
+    return page(escapeHtml(selected.name) + " · Group chat · onkindle", html);
+  }
+  if (selectedId) return redirect("/groups?n=missing");
+  const groups = await env.DB.prepare("SELECT g.id, g.name, g.created_at, (SELECT COUNT(*) FROM chat_group_members m WHERE m.group_id = g.id) AS member_count, (SELECT COUNT(*) FROM chat_group_messages x WHERE x.group_id = g.id) AS message_count FROM chat_groups g JOIN chat_group_members mine ON mine.group_id = g.id WHERE mine.user_id = ? ORDER BY g.created_at DESC LIMIT 100").bind(user.id).all<{ id: number; name: string; created_at: number; member_count: number; message_count: number }>();
+  const cards = groups.results.map((g) => '<li class="group-card"><a href="/groups?id=' + g.id + '"><strong>' + escapeHtml(g.name) + '</strong></a><p class="hint">' + g.member_count + ' members · ' + g.message_count + ' messages · Created ' + escapeHtml(updateDate(g.created_at)) + '</p></li>').join("");
+  const html = el("p", 'class="hint"', '<a href="/">Back to dashboard</a> · <a href="/mail">Direct messages</a> · <a href="/friends">Friends</a>') +
+    el("h2", "", "Group chats") +
+    el("p", 'class="lede"', "Make a space for your friends, invite members, and keep the conversation together.") +
+    feedback +
+    '<form method="post" action="/groups" class="update-form"><input type="hidden" name="action" value="create"><label>Group name <input name="name" type="text" maxlength="40" minlength="2" placeholder="e.g. The crew" required></label><button type="submit">Create group</button></form>' +
+    '<h3 class="role-directory">Your groups</h3>' + (cards ? '<ul class="group-list">' + cards + '</ul>' : '<p class="hint">You are not in any groups yet. Create one above to get started.</p>');
+  return page("Group chats · onkindle", html);
+}
+
 return new Response("Not found", { status: 404 });
 },
 };
