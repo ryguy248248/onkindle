@@ -1,7 +1,7 @@
 # onkindle
 website fo kindle.
 
-URL is https://github.com/xagoshen/onkindle.git
+URL is https://unkindle.stu207481.workers.dev/
 
 Cloudflare previews share the production D1 database, so preview activity can change live chat data.
 
