@@ -7,6 +7,7 @@ body {
   font-family: Georgia, "Bookerly", "Times New Roman", serif;
   font-size: 20px;
   line-height: 1.45;
+  text-align: center;
 }
 .wrap { max-width: 720px; margin: 0 auto; padding: 16px 18px 40px; }
 a { color: #000; }
