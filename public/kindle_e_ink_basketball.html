@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Kindle Basketball</title>
+  <style>
+    /* Reset and strict e-ink monochrome palette */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      background-color: #FFFFFF;
+      color: #000000;
+      font-family: Georgia, "Times New Roman", serif;
+      width: 100%;
+      height: 100%;
+      overflow-x: hidden;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 600px;
+      margin: 0 auto;
+      padding: 10px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* Homescreen Styles */
+    .home-header {
+      border: 4px solid #000000;
+      padding: 18px 12px;
+      text-align: center;
+      margin-bottom: 14px;
+      background-color: #FFFFFF;
+    }
+
+    .home-header h1 {
+      font-size: 26px;
+      font-weight: bold;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-top: 8px;
+    }
+
+    .home-subtitle {
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 12px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      margin-top: 4px;
+      text-transform: uppercase;
+    }
+
+    .menu-btn {
+      width: 100%;
+      background-color: #FFFFFF;
+      color: #000000;
+      border: 3px solid #000000;
+      padding: 14px 12px;
+      margin-bottom: 10px;
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 18px;
+      font-weight: bold;
+      text-align: center;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      cursor: pointer;
+      display: block;
+    }
+
+    .menu-btn:active {
+      background-color: #000000;
+      color: #FFFFFF;
+    }
+
+    .menu-btn-sub {
+      display: block;
+      font-size: 12px;
+      font-weight: normal;
+      text-transform: none;
+      letter-spacing: 0;
+      margin-top: 3px;
+    }
+
+    .menu-btn-alt {
+      background-color: #EEEEEE;
+    }
+
+    /* Instructions Styles */
+    .info-box {
+      border: 3px solid #000000;
+      padding: 12px;
+      margin-bottom: 12px;
+      background-color: #FFFFFF;
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .info-box h2 {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 16px;
+      text-transform: uppercase;
+      border-bottom: 2px solid #000000;
+      padding-bottom: 4px;
+      margin-bottom: 8px;
+    }
+
+    .info-box h3 {
+      font-size: 14px;
+      font-weight: bold;
+      margin-top: 10px;
+      margin-bottom: 3px;
+      text-transform: uppercase;
+    }
+
+    .info-box ul {
+      margin-left: 18px;
+      margin-bottom: 6px;
+    }
+
+    .info-box li {
+      margin-bottom: 3px;
+    }
+
+    /* Gameplay Header & Top Bar */
+    .top-bar {
+      width: 100%;
+      border-collapse: collapse;
+      border-bottom: 3px solid #000000;
+      margin-bottom: 8px;
+      padding-bottom: 6px;
+    }
+
+    .top-bar td {
+      vertical-align: middle;
+      padding-bottom: 6px;
+    }
+
+    .top-title {
+      font-size: 18px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    .nav-btn {
+      background-color: #EEEEEE;
+      color: #000000;
+      border: 2px solid #000000;
+      padding: 6px 10px;
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 12px;
+      font-weight: bold;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+
+    .nav-btn:active {
+      background-color: #000000;
+      color: #FFFFFF;
+    }
+
+    /* Scoreboard */
+    .scoreboard {
+      width: 100%;
+      border-collapse: collapse;
+      border: 3px solid #000000;
+      margin-bottom: 8px;
+    }
+
+    .scoreboard td, .scoreboard th {
+      border: 2px solid #000000;
+      padding: 5px 4px;
+      text-align: center;
+      font-family: Arial, Helvetica, sans-serif;
+    }
+
+    .scoreboard th {
+      background-color: #EEEEEE;
+      font-size: 11px;
+      font-weight: bold;
+      text-transform: uppercase;
+    }
+
+    .scoreboard .score-val {
+      font-size: 24px;
+      font-weight: bold;
+    }
+
+    .status-strip {
+      display: table;
+      width: 100%;
+      border: 2px solid #000000;
+      background-color: #EEEEEE;
+      margin-bottom: 8px;
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 12px;
+      font-weight: bold;
+    }
+
+    .status-cell {
+      display: table-cell;
+      padding: 5px 4px;
+      text-align: center;
+      border-right: 2px solid #000000;
+    }
+
+    .status-cell:last-child {
+      border-right: none;
+    }
+
+    /* Minimalist SVG Court Container */
+    .court-box {
+      width: 100%;
+      border: 3px solid #000000;
+      background-color: #FFFFFF;
+      margin-bottom: 8px;
+      text-align: center;
+      padding: 4px;
+    }
+
+    .court-svg {
+      width: 100%;
+      height: auto;
+      max-height: 170px;
+      display: block;
+      margin: 0 auto;
+    }
+
+    /* Play-by-play Log */
+    .log-box {
+      border: 3px solid #000000;
+      padding: 8px;
+      margin-bottom: 8px;
+      background-color: #FFFFFF;
+      min-height: 64px;
+    }
+
+    .log-main {
+      font-size: 15px;
+      font-weight: bold;
+      margin-bottom: 3px;
+      line-height: 1.3;
+    }
+
+    .log-sub {
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 12px;
+      color: #000000;
+      line-height: 1.3;
+    }
+
+    /* Touch-friendly Button Grid */
+    .btn-grid {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 6px 6px;
+      margin: -6px -6px 4px -6px;
+    }
+
+    .btn-grid td {
+      width: 50%;
+      padding: 0;
+    }
+
+    .action-btn {
+      width: 100%;
+      background-color: #FFFFFF;
+      color: #000000;
+      border: 3px solid #000000;
+      padding: 11px 6px;
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 14px;
+      font-weight: bold;
+      text-align: center;
+      cursor: pointer;
+      display: block;
+    }
+
+    .action-btn:active {
+      background-color: #000000;
+      color: #FFFFFF;
+    }
+
+    .action-btn:disabled {
+      background-color: #EEEEEE;
+      color: #000000;
+      border-style: dashed;
+    }
+
+    .btn-meta {
+      display: block;
+      font-size: 11px;
+      font-weight: normal;
+      margin-top: 2px;
+    }
+
+    .defense-banner {
+      background-color: #000000;
+      color: #FFFFFF;
+      text-align: center;
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 13px;
+      font-weight: bold;
+      padding: 7px;
+      margin-bottom: 8px;
+      letter-spacing: 1px;
+    }
+
+    .footer-grid {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 6px 0;
+      margin: 6px -6px 0 -6px;
+    }
+
+    .footer-grid td {
+      width: 50%;
+    }
+
+    .footer-btn {
+      width: 100%;
+      background-color: #EEEEEE;
+      color: #000000;
+      border: 3px solid #000000;
+      padding: 9px;
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 13px;
+      font-weight: bold;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      cursor: pointer;
+    }
+
+    .footer-btn:active {
+      background-color: #000000;
+      color: #FFFFFF;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- ==================== HOMESCREEN VIEW ==================== -->
+    <div id="homeView">
+      <div class="home-header">
+        <!-- Simple Monochrome Basketball SVG Icon -->
+        <svg width="64" height="64" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" style="display:block; margin:0 auto;">
+          <circle cx="32" cy="32" r="28" fill="#FFFFFF" stroke="#000000" stroke-width="4"/>
+          <line x1="32" y1="4" x2="32" y2="60" stroke="#000000" stroke-width="3"/>
+          <line x1="4" y1="32" x2="60" y2="32" stroke="#000000" stroke-width="3"/>
+          <path d="M 12 12 Q 26 32 12 52" fill="none" stroke="#000000" stroke-width="3"/>
+          <path d="M 52 12 Q 38 32 52 52" fill="none" stroke="#000000" stroke-width="3"/>
+        </svg>
+        <h1>Kindle Basketball</h1>
+        <div class="home-subtitle">High-Contrast E-Ink Edition</div>
+      </div>
+
+      <button class="menu-btn" onclick="startMode('1v1')">
+        1 ON 1
+        <span class="menu-btn-sub">Streetball duel &bull; First to 11 points wins</span>
+      </button>
+
+      <button class="menu-btn" onclick="startMode('3v3')">
+        TEAM (3 ON 3)
+        <span class="menu-btn-sub">Half-court team play &bull; Pass, Screen &amp; First to 15</span>
+      </button>
+
+      <button class="menu-btn" onclick="startMode('5v5')">
+        5 ON 5
+        <span class="menu-btn-sub">Full-court simulation &bull; 4 Quarters &amp; Timeouts</span>
+      </button>
+
+      <button class="menu-btn menu-btn-alt" onclick="showView('instructionsView')">
+        INSTRUCTIONS
+        <span class="menu-btn-sub">Rules, energy, open looks &amp; strategy tips</span>
+      </button>
+    </div>
+
+    <!-- ==================== INSTRUCTIONS VIEW ==================== -->
+    <div id="instructionsView" class="hidden">
+      <div class="home-header" style="padding: 10px;">
+        <h1 style="font-size: 20px; margin-top: 0;">How To Play</h1>
+      </div>
+
+      <div class="info-box">
+        <h2>Game Modes</h2>
+        <h3>1 ON 1 (Streetball)</h3>
+        <ul>
+          <li>First player to score <strong>11 points</strong> wins.</li>
+          <li>Outsmart the AI with Layups, Mid-Range, 3-Pointers, and Pump Fakes.</li>
+        </ul>
+
+        <h3>TEAM (3 ON 3)</h3>
+        <ul>
+          <li>Half-court play with 3 players: <strong>G</strong> (Guard), <strong>F</strong> (Forward), and <strong>C</strong> (Center). First to <strong>15 points</strong> wins.</li>
+          <li>Use <strong>Pass</strong> to rotate to a fresher teammate or <strong>Set Screen</strong> to create an Open Look.</li>
+        </ul>
+
+        <h3>5 ON 5 (Full Court)</h3>
+        <ul>
+          <li>4 quarters with 4 possessions per quarter. Highest score at the buzzer wins.</li>
+          <li>Includes <strong>2 Timeouts</strong> to boost team energy (+30%) and stop AI momentum.</li>
+        </ul>
+
+        <h2>Core Mechanics</h2>
+        <ul>
+          <li><strong>Energy (Stamina):</strong> Shooting and contesting drain energy. Below 55% lowers accuracy (-8%); below 30% causes a heavy penalty (-18%).</li>
+          <li><strong>Open Look:</strong> Successful Fakes, Passes, or Screens grant an <strong>OPEN</strong> look (+20% shot chance).</li>
+          <li><strong>Hot Streak:</strong> Making 2 or more shots in a row puts you on a Hot Streak (+10% shot chance).</li>
+          <li><strong>Defense:</strong> Choose <strong>Contest</strong> to lower AI odds (-18%) at the cost of energy, or <strong>Play Back</strong> to recover energy.</li>
+        </ul>
+      </div>
+
+      <button class="menu-btn menu-btn-alt" onclick="showView('homeView')">Back To Menu</button>
+    </div>
+
+    <!-- ==================== GAMEPLAY VIEW ==================== -->
+    <div id="gameView" class="hidden">
+      <!-- Top Bar with Menu Button -->
+      <table class="top-bar">
+        <tr>
+          <td class="top-title" id="modeTitle">1 ON 1</td>
+          <td style="text-align: right; width: 90px;">
+            <button class="nav-btn" onclick="showView('homeView')">Menu</button>
+          </td>
+        </tr>
+      </table>
+
+      <!-- Scoreboard Table -->
+      <table class="scoreboard">
+        <tr>
+          <th style="width: 34%;" id="playerLabel">YOU</th>
+          <th style="width: 32%;" id="clockLabel">TARGET: 11</th>
+          <th style="width: 34%;" id="aiLabel">AI CPU</th>
+        </tr>
+        <tr>
+          <td class="score-val" id="playerScore">0</td>
+          <td style="font-size: 15px; font-weight: bold;" id="quarterDisplay">POS 1</td>
+          <td class="score-val" id="aiScore">0</td>
+        </tr>
+      </table>
+
+      <!-- Status Strip -->
+      <div class="status-strip">
+        <div class="status-cell" id="staminaDisplay">ENERGY: 100%</div>
+        <div class="status-cell" id="streakDisplay">STREAK: 0</div>
+        <div class="status-cell" id="bonusDisplay">LOOK: NORMAL</div>
+      </div>
+
+      <!-- Minimalist SVG Court Container -->
+      <div class="court-box">
+        <!-- Half-Court SVG (1v1 & 3v3) -->
+        <svg id="halfCourtSvg" class="court-svg" viewBox="0 0 360 175" xmlns="http://www.w3.org/2000/svg">
+          <rect x="6" y="6" width="348" height="163" fill="#FFFFFF" stroke="#000000" stroke-width="3"/>
+          <path d="M 45 169 L 45 110 A 135 120 0 0 1 315 110 L 315 169" fill="none" stroke="#000000" stroke-width="2.5"/>
+          <rect x="128" y="6" width="104" height="92" fill="#EEEEEE" stroke="#000000" stroke-width="2.5"/>
+          <path d="M 142 98 A 38 30 0 0 0 218 98" fill="none" stroke="#000000" stroke-width="2" stroke-dasharray="5,4"/>
+          <line x1="154" y1="22" x2="206" y2="22" stroke="#000000" stroke-width="4"/>
+          <circle cx="180" cy="34" r="10" fill="#FFFFFF" stroke="#000000" stroke-width="3"/>
+          <line x1="172" y1="40" x2="176" y2="52" stroke="#000000" stroke-width="1.5"/>
+          <line x1="180" y1="44" x2="180" y2="54" stroke="#000000" stroke-width="1.5"/>
+          <line x1="188" y1="40" x2="184" y2="52" stroke="#000000" stroke-width="1.5"/>
+
+          <!-- Dynamic Players Layer (populated by JS) -->
+          <g id="halfCourtPlayers"></g>
+
+          <!-- Shot Result Indicator -->
+          <g id="shotIndicatorHalf" style="display: none;">
+            <line id="shotLineHalf" x1="180" y1="130" x2="180" y2="34" stroke="#000000" stroke-width="2.5" stroke-dasharray="6,4"/>
+            <rect x="132" y="64" width="96" height="24" fill="#FFFFFF" stroke="#000000" stroke-width="2.5"/>
+            <text id="shotResultHalf" x="180" y="81" text-anchor="middle" fill="#000000" font-family="Arial, sans-serif" font-size="13" font-weight="bold">SWISH!</text>
+          </g>
+        </svg>
+
+        <!-- Full-Court SVG (5v5) -->
+        <svg id="fullCourtSvg" class="court-svg hidden" viewBox="0 0 360 165" xmlns="http://www.w3.org/2000/svg">
+          <rect x="6" y="6" width="348" height="153" fill="#FFFFFF" stroke="#000000" stroke-width="3"/>
+          <!-- Center Line & Circle -->
+          <line x1="180" y1="6" x2="180" y2="159" stroke="#000000" stroke-width="2.5"/>
+          <circle cx="180" cy="82" r="24" fill="none" stroke="#000000" stroke-width="2"/>
+          <!-- Left Key & Hoop -->
+          <rect x="6" y="50" width="58" height="64" fill="#EEEEEE" stroke="#000000" stroke-width="2"/>
+          <circle cx="24" cy="82" r="7" fill="#FFFFFF" stroke="#000000" stroke-width="2.5"/>
+          <path d="M 6 24 L 46 24 A 60 58 0 0 1 46 140 L 6 140" fill="none" stroke="#000000" stroke-width="2"/>
+          <!-- Right Key & Hoop (Player attacks right) -->
+          <rect x="296" y="50" width="58" height="64" fill="#EEEEEE" stroke="#000000" stroke-width="2"/>
+          <circle cx="336" cy="82" r="7" fill="#FFFFFF" stroke="#000000" stroke-width="2.5"/>
+          <path d="M 354 24 L 314 24 A 60 58 0 0 0 314 140 L 354 140" fill="none" stroke="#000000" stroke-width="2"/>
+
+          <!-- Dynamic 5v5 Players Layer -->
+          <g id="fullCourtPlayers"></g>
+
+          <!-- Shot Result Indicator -->
+          <g id="shotIndicatorFull" style="display: none;">
+            <rect x="128" y="69" width="104" height="26" fill="#FFFFFF" stroke="#000000" stroke-width="2.5"/>
+            <text id="shotResultFull" x="180" y="87" text-anchor="middle" fill="#000000" font-family="Arial, sans-serif" font-size="13" font-weight="bold">SCORE!</text>
+          </g>
+        </svg>
+      </div>
+
+      <!-- Play-by-play Log -->
+      <div class="log-box">
+        <div class="log-main" id="logMain">TIP-OFF! Choose your play below.</div>
+        <div class="log-sub" id="logSub">Good luck!</div>
+      </div>
+
+      <!-- Banner when AI has the ball -->
+      <div id="turnBanner" class="defense-banner hidden">AI OFFENSE &mdash; DEFEND THE SHOT!</div>
+
+      <!-- Offense Action Buttons (dynamically updated per mode) -->
+      <div id="offenseControls">
+        <table class="btn-grid">
+          <tr>
+            <td>
+              <button class="action-btn" id="btnOpt1" onclick="takePlayerAction('opt1')">
+                <span id="lblOpt1">2PT LAYUP</span>
+                <span class="btn-meta" id="metaOpt1">65% | -15 Energy</span>
+              </button>
+            </td>
+            <td>
+              <button class="action-btn" id="btnOpt2" onclick="takePlayerAction('opt2')">
+                <span id="lblOpt2">MID-RANGE</span>
+                <span class="btn-meta" id="metaOpt2">50% | -10 Energy</span>
+              </button>
+            </td>
+          </tr>
+          <tr>
+            <td>
+              <button class="action-btn" id="btnOpt3" onclick="takePlayerAction('opt3')">
+                <span id="lblOpt3">3-POINTER</span>
+                <span class="btn-meta" id="metaOpt3">35% | -10 Energy</span>
+              </button>
+            </td>
+            <td>
+              <button class="action-btn" id="btnOpt4" onclick="takePlayerAction('opt4')">
+                <span id="lblOpt4">PASS / FAKE</span>
+                <span class="btn-meta" id="metaOpt4">+Open Look | +15 Energy</span>
+              </button>
+            </td>
+          </tr>
+        </table>
+      </div>
+
+      <!-- Defense Controls -->
+      <div id="defenseControls" class="hidden">
+        <table class="btn-grid">
+          <tr>
+            <td>
+              <button class="action-btn" onclick="defendAI('contest')">
+                CONTEST / PRESS
+                <span class="btn-meta">Harder for AI | -10 Energy</span>
+              </button>
+            </td>
+            <td>
+              <button class="action-btn" onclick="defendAI('rest')">
+                PLAY BACK / REST
+                <span class="btn-meta">Normal AI Odds | +20 Energy</span>
+              </button>
+            </td>
+          </tr>
+        </table>
+      </div>
+
+      <!-- End of Game / Footer Controls -->
+      <table class="footer-grid">
+        <tr>
+          <td>
+            <button class="footer-btn" id="btnTimeout" onclick="callTimeout()">Timeout (2)</button>
+          </td>
+          <td>
+            <button class="footer-btn" onclick="startMode(state.mode)">Restart</button>
+          </td>
+        </tr>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    // ES5-compatible game state
+    var state = {
+      mode: "1v1", // "1v1", "3v3", "5v5"
+      playerScore: 0,
+      aiScore: 0,
+      targetScore: 11,
+      quarter: 1,
+      maxQuarters: 4,
+      possession: 1,
+      maxPossessions: 4,
+      turn: "player", // "player", "ai", "over"
+      stamina: 100,
+      streak: 0,
+      aiStreak: 0,
+      openLook: false,
+      setupUsedThisPoss: false,
+      activePlayerIdx: 0, // For 3v3 rotation
+      teamNames: ["G", "F", "C"],
+      timeoutsLeft: 2
+    };
+
+    function el(id) {
+      return document.getElementById(id);
+    }
+
+    function clamp(val, min, max) {
+      if (val < min) return min;
+      if (val > max) return max;
+      return val;
+    }
+
+    // Switch top-level screens: homeView, instructionsView, gameView
+    function showView(viewId) {
+      el("homeView").className = "hidden";
+      el("instructionsView").className = "hidden";
+      el("gameView").className = "hidden";
+      el(viewId).className = "";
+    }
+
+    // Start a specific game mode
+    function startMode(mode) {
+      state.mode = mode;
+      state.playerScore = 0;
+      state.aiScore = 0;
+      state.quarter = 1;
+      state.possession = 1;
+      state.turn = "player";
+      state.stamina = 100;
+      state.streak = 0;
+      state.aiStreak = 0;
+      state.openLook = false;
+      state.setupUsedThisPoss = false;
+      state.activePlayerIdx = 0;
+      state.timeoutsLeft = 2;
+
+      if (mode === "1v1") {
+        state.targetScore = 11;
+        el("modeTitle").textContent = "1 ON 1";
+        el("playerLabel").textContent = "YOU";
+        el("aiLabel").textContent = "AI CPU";
+        el("clockLabel").textContent = "TO " + state.targetScore;
+        el("halfCourtSvg").className = "court-svg";
+        el("fullCourtSvg").className = "court-svg hidden";
+        el("btnTimeout").disabled = true;
+        el("btnTimeout").textContent = "No Timeouts";
+        el("logMain").textContent = "1 ON 1 TIP-OFF! First to 11 points wins.";
+        el("logSub").textContent = "Use Pump Fake to get an Open Look (+20%) and recover energy.";
+      } else if (mode === "3v3") {
+        state.targetScore = 15;
+        el("modeTitle").textContent = "TEAM 3 ON 3";
+        el("playerLabel").textContent = "YOUR TEAM";
+        el("aiLabel").textContent = "AI TEAM";
+        el("clockLabel").textContent = "TO " + state.targetScore;
+        el("halfCourtSvg").className = "court-svg";
+        el("fullCourtSvg").className = "court-svg hidden";
+        el("btnTimeout").disabled = true;
+        el("btnTimeout").textContent = "No Timeouts";
+        el("logMain").textContent = "3 ON 3 TIP-OFF! First to 15 points wins.";
+        el("logSub").textContent = "Ball with Guard (G). Use Pass/Screen to set up open shots!";
+      } else {
+        state.targetScore = 999;
+        el("modeTitle").textContent = "5 ON 5";
+        el("playerLabel").textContent = "HOME";
+        el("aiLabel").textContent = "AWAY AI";
+        el("clockLabel").textContent = "QTR / POS";
+        el("halfCourtSvg").className = "court-svg hidden";
+        el("fullCourtSvg").className = "court-svg";
+        el("btnTimeout").disabled = false;
+        el("btnTimeout").textContent = "Timeout (" + state.timeoutsLeft + ")";
+        el("logMain").textContent = "5 ON 5 TIP-OFF! 4 quarters, 4 possessions each.";
+        el("logSub").textContent = "Run plays, manage energy, and use Timeouts wisely.";
+      }
+
+      showView("gameView");
+      renderCourt(false, "");
+      updateUI();
+    }
+
+    // Helper to build SVG circle marker string
+    function makeMarker(x, y, label, isPlayer) {
+      var fill = isPlayer ? "#000000" : "#FFFFFF";
+      var textFill = isPlayer ? "#FFFFFF" : "#000000";
+      var strokeW = isPlayer ? "2" : "2.5";
+      return '<g transform="translate(' + x + ',' + y + ')">' +
+        '<circle cx="0" cy="0" r="11" fill="' + fill + '" stroke="#000000" stroke-width="' + strokeW + '"/>' +
+        '<text x="0" y="4" text-anchor="middle" fill="' + textFill + '" font-family="Arial, sans-serif" font-size="11" font-weight="bold">' + label + '</text>' +
+        '</g>';
+    }
+
+    // Render SVG court players and optional shot result banner
+    function renderCourt(showResult, resultLabel) {
+      if (state.mode === "1v1") {
+        var html1 = makeMarker(180, 128, "Y", true) + makeMarker(180, 96, "A", false);
+        el("halfCourtPlayers").innerHTML = html1;
+        el("shotIndicatorHalf").style.display = showResult ? "inline" : "none";
+        if (showResult) el("shotResultHalf").textContent = resultLabel;
+      } else if (state.mode === "3v3") {
+        var gLbl = state.activePlayerIdx === 0 ? "*G" : "G";
+        var fLbl = state.activePlayerIdx === 1 ? "*F" : "F";
+        var cLbl = state.activePlayerIdx === 2 ? "*C" : "C";
+        var html3 =
+          makeMarker(180, 134, gLbl, true) +
+          makeMarker(92, 110, fLbl, true) +
+          makeMarker(258, 92, cLbl, true) +
+          makeMarker(180, 102, "1", false) +
+          makeMarker(116, 86, "2", false) +
+          makeMarker(232, 72, "3", false);
+        el("halfCourtPlayers").innerHTML = html3;
+        el("shotIndicatorHalf").style.display = showResult ? "inline" : "none";
+        if (showResult) el("shotResultHalf").textContent = resultLabel;
+      } else {
+        // 5v5 Full court positions
+        var html5 =
+          makeMarker(205, 82, "1", true) +
+          makeMarker(248, 32, "2", true) +
+          makeMarker(248, 132, "3", true) +
+          makeMarker(295, 50, "4", true) +
+          makeMarker(312, 108, "5", true) +
+          makeMarker(232, 82, "A", false) +
+          makeMarker(274, 42, "B", false) +
+          makeMarker(274, 122, "C", false) +
+          makeMarker(314, 62, "D", false) +
+          makeMarker(322, 98, "E", false);
+        el("fullCourtPlayers").innerHTML = html5;
+        el("shotIndicatorFull").style.display = showResult ? "inline" : "none";
+        if (showResult) el("shotResultFull").textContent = resultLabel;
+      }
+    }
+
+    // Calculate current shot probabilities
+    function getShotOdds(type) {
+      var base = 50;
+      if (type === "layup") base = 65;
+      if (type === "mid") base = 50;
+      if (type === "three") base = 35;
+
+      if (state.stamina < 30) {
+        base -= 18;
+      } else if (state.stamina < 55) {
+        base -= 8;
+      }
+
+      if (state.openLook) base += 20;
+      if (state.streak >= 2) base += 10;
+
+      return clamp(base, 15, 92);
+    }
+
+    // Update UI scoreboard, buttons, and labels
+    function updateUI() {
+      el("playerScore").textContent = state.playerScore;
+      el("aiScore").textContent = state.aiScore;
+
+      if (state.turn === "over") {
+        el("quarterDisplay").textContent = "FINAL";
+      } else if (state.mode === "5v5") {
+        el("quarterDisplay").textContent = "Q" + state.quarter + " | " + state.possession + "/" + state.maxPossessions;
+      } else {
+        el("quarterDisplay").textContent = "POS " + state.possession;
+      }
+
+      el("staminaDisplay").textContent = "ENERGY: " + state.stamina + "%";
+      el("streakDisplay").textContent = "STREAK: " + state.streak + (state.streak >= 2 ? " (HOT)" : "");
+      el("bonusDisplay").textContent = "LOOK: " + (state.openLook ? "OPEN" : "NORMAL");
+
+      // Update action button labels per mode
+      if (state.mode === "1v1") {
+        el("lblOpt1").textContent = "2PT LAYUP";
+        el("lblOpt2").textContent = "MID-RANGE";
+        el("lblOpt3").textContent = "3-POINTER";
+        el("lblOpt4").textContent = "PUMP FAKE";
+      } else if (state.mode === "3v3") {
+        el("lblOpt1").textContent = "DRIVE (2PT)";
+        el("lblOpt2").textContent = "SHOOT (2PT)";
+        el("lblOpt3").textContent = "3-POINTER";
+        el("lblOpt4").textContent = "PASS / SCREEN";
+      } else {
+        el("lblOpt1").textContent = "INSIDE PLAY (2PT)";
+        el("lblOpt2").textContent = "MID-RANGE (2PT)";
+        el("lblOpt3").textContent = "FAST BREAK 3PT";
+        el("lblOpt4").textContent = "SET PLAY / PASS";
+      }
+
+      el("metaOpt1").textContent = getShotOdds("layup") + "% | -15 Energy";
+      el("metaOpt2").textContent = getShotOdds("mid") + "% | -10 Energy";
+      el("metaOpt3").textContent = getShotOdds("three") + "% | -10 Energy";
+
+      var setupBtn = el("btnOpt4");
+      if (state.setupUsedThisPoss) {
+        setupBtn.disabled = true;
+        el("metaOpt4").textContent = "Used this play";
+      } else {
+        setupBtn.disabled = false;
+        el("metaOpt4").textContent = "+Open Look | +15 Energy";
+      }
+
+      if (state.mode === "5v5") {
+        el("btnTimeout").textContent = "Timeout (" + state.timeoutsLeft + ")";
+        el("btnTimeout").disabled = (state.timeoutsLeft <= 0 || state.turn === "over");
+      }
+
+      if (state.turn === "player") {
+        el("offenseControls").className = "";
+        el("defenseControls").className = "hidden";
+        el("turnBanner").className = "defense-banner hidden";
+      } else if (state.turn === "ai") {
+        el("offenseControls").className = "hidden";
+        el("defenseControls").className = "";
+        el("turnBanner").className = "defense-banner";
+      } else {
+        el("offenseControls").className = "hidden";
+        el("defenseControls").className = "hidden";
+        el("turnBanner").className = "defense-banner hidden";
+      }
+    }
+
+    // Timeout button (5v5 mode)
+    function callTimeout() {
+      if (state.mode !== "5v5" || state.timeoutsLeft <= 0 || state.turn === "over") return;
+      state.timeoutsLeft -= 1;
+      state.stamina = clamp(state.stamina + 30, 0, 100);
+      state.aiStreak = 0;
+      el("logMain").textContent = "TIMEOUT CALLED! Team rests and regroups.";
+      el("logSub").textContent = "Energy +30% and AI momentum cooled down. " + state.timeoutsLeft + " timeout(s) left.";
+      updateUI();
+    }
+
+    // Check win condition or advance possession/quarter
+    function advanceClock() {
+      state.openLook = false;
+      state.setupUsedThisPoss = false;
+
+      // Target-score win condition for 1v1 and 3v3
+      if (state.mode === "1v1" || state.mode === "3v3") {
+        if (state.playerScore >= state.targetScore) {
+          state.turn = "over";
+          el("logSub").textContent = "GAME OVER! YOU WIN " + state.playerScore + " - " + state.aiScore + "!";
+          return;
+        }
+        if (state.aiScore >= state.targetScore) {
+          state.turn = "over";
+          el("logSub").textContent = "GAME OVER! AI WINS " + state.aiScore + " - " + state.playerScore + ".";
+          return;
+        }
+      }
+
+      if (state.turn === "player") {
+        state.turn = "ai";
+      } else {
+        state.possession += 1;
+        state.turn = "player";
+
+        if (state.mode === "5v5" && state.possession > state.maxPossessions) {
+          if (state.quarter < state.maxQuarters) {
+            state.quarter += 1;
+            state.possession = 1;
+            state.stamina = clamp(state.stamina + 25, 0, 100);
+            el("logSub").textContent += " | End of Q" + (state.quarter - 1) + "! +25% Energy.";
+          } else {
+            state.turn = "over";
+            var msg = state.playerScore > state.aiScore
+              ? "YOU WIN " + state.playerScore + " - " + state.aiScore + "!"
+              : (state.playerScore < state.aiScore
+                ? "AI WINS " + state.aiScore + " - " + state.playerScore + "."
+                : "TIE GAME " + state.playerScore + " - " + state.aiScore + "!");
+            el("logSub").textContent = "BUZZER! " + msg;
+          }
+        }
+      }
+    }
+
+    // Handle player offensive actions
+    function takePlayerAction(opt) {
+      if (state.turn !== "player") return;
+
+      if (opt === "opt4") {
+        state.setupUsedThisPoss = true;
+        state.stamina = clamp(state.stamina + 15, 0, 100);
+        if (state.mode === "3v3") {
+          state.activePlayerIdx = (state.activePlayerIdx + 1) % 3;
+        }
+        var ok = Math.random() < 0.74;
+        if (ok) {
+          state.openLook = true;
+          el("logMain").textContent = state.mode === "1v1"
+            ? "NICE FAKE! Defender bit on the move."
+            : "GREAT PASS! Open teammate found.";
+          el("logSub").textContent = "OPEN look (+20% shot odds) and +15% Energy.";
+        } else {
+          state.openLook = false;
+          el("logMain").textContent = "TIGHT DEFENSE. Passing lanes covered.";
+          el("logSub").textContent = "No bonus look, but you rested (+15% Energy). Take your shot!";
+        }
+        renderCourt(false, "");
+        updateUI();
+        return;
+      }
+
+      var type = "mid";
+      var points = 2;
+      var cost = 10;
+      var name = "Mid-Range Shot";
+
+      if (opt === "opt1") {
+        type = "layup"; points = 2; cost = 15; name = (state.mode === "5v5" ? "Inside Play" : "Driving Layup");
+      } else if (opt === "opt3") {
+        type = "three"; points = 3; cost = 10; name = "3-Pointer";
+      }
+
+      var odds = getShotOdds(type);
+      state.stamina = clamp(state.stamina - cost, 0, 100);
+      var made = (Math.random() * 100) < odds;
+
+      if (made) {
+        state.playerScore += points;
+        state.streak += 1;
+        renderCourt(true, "GOOD +" + points + "!");
+        el("logMain").textContent = "SWISH! " + name + " is GOOD for " + points + " pts!";
+        el("logSub").textContent = "Odds: " + odds + "%. " + (state.streak >= 2 ? "HOT STREAK (+10%)!" : "AI ball next.");
+      } else {
+        state.streak = 0;
+        renderCourt(true, "MISS");
+        el("logMain").textContent = "MISS! Your " + name + " rimmed out.";
+        el("logSub").textContent = "Odds: " + odds + "%. AI grabs the rebound.";
+      }
+
+      advanceClock();
+      updateUI();
+    }
+
+    // Handle AI offense and player defense
+    function defendAI(defenseType) {
+      if (state.turn !== "ai") return;
+
+      var pick = Math.random();
+      var aiShot = "Mid-Range";
+      var aiPoints = 2;
+      var aiOdds = 48;
+
+      if (pick < 0.4) {
+        aiShot = "Layup"; aiPoints = 2; aiOdds = 60;
+      } else if (pick > 0.72) {
+        aiShot = "3-Pointer"; aiPoints = 3; aiOdds = 34;
+      }
+
+      if (defenseType === "contest") {
+        state.stamina = clamp(state.stamina - 10, 0, 100);
+        aiOdds -= 18;
+      } else {
+        state.stamina = clamp(state.stamina + 20, 0, 100);
+      }
+
+      aiOdds = clamp(aiOdds, 15, 85);
+      var made = (Math.random() * 100) < aiOdds;
+
+      if (made) {
+        state.aiScore += aiPoints;
+        state.aiStreak += 1;
+        renderCourt(true, "AI +" + aiPoints);
+        el("logMain").textContent = "AI scores a " + aiShot + " for " + aiPoints + " pts.";
+        el("logSub").textContent = (defenseType === "contest" ? "Good contest, tough make (" + aiOdds + "%)." : "Rested +20% Energy. AI scored (" + aiOdds + "%).");
+      } else {
+        state.aiStreak = 0;
+        renderCourt(true, "AI MISS");
+        el("logMain").textContent = "STOPPED! AI missed the " + aiShot + "!";
+        el("logSub").textContent = (defenseType === "contest" ? "Great defense! " : "Saved energy (+20%)! ") + "Your ball.";
+      }
+
+      advanceClock();
+      updateUI();
+    }
+  </script>
+</body>
+</html>

@@ -1,5 +1,7 @@
 # onkindle
-website fo kindle
+website fo kindle.
+
+URL is https://unkindle.stu207481.workers.dev/
 
 Cloudflare previews share the production D1 database, so preview activity can change live chat data.
 

@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Kindle Football</title>
+  <style>
+    /* E-ink optimized reset: strictly monochrome, zero animations, zero transitions */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      animation: none !important;
+      transition: none !important;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      background-color: #FFFFFF;
+      color: #000000;
+      font-family: Georgia, "Times New Roman", serif;
+      overflow: hidden; /* No scrolling required */
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Main single-viewport layout */
+    .app-container {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 8px;
+      gap: 8px;
+    }
+
+    /* Header & Scoreboard */
+    .scoreboard {
+      border: 3px solid #000000;
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .score-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 1.35rem;
+      font-weight: bold;
+      border-bottom: 2px solid #000000;
+      padding-bottom: 4px;
+    }
+
+    .meta-row {
+      display: flex;
+      justify-content: space-between;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 0.95rem;
+      font-weight: bold;
+    }
+
+    .status-row {
+      display: flex;
+      justify-content: space-between;
+      font-family: "Courier New", Courier, monospace;
+      font-size: 1rem;
+      font-weight: bold;
+      padding-top: 2px;
+      border-top: 1px solid #000000;
+    }
+
+    /* Crisp SVG Field Container */
+    .field-container {
+      border: 3px solid #000000;
+      background-color: #FFFFFF;
+      padding: 4px;
+      flex-shrink: 0;
+    }
+
+    #field-svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      max-height: 120px;
+    }
+
+    /* Play-by-Play Result Box */
+    .result-box {
+      border: 2px solid #000000;
+      background-color: #FFFFFF;
+      padding: 10px;
+      min-height: 76px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      font-size: 1.05rem;
+      line-height: 1.3;
+      flex-shrink: 0;
+    }
+
+    .result-title {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-weight: bold;
+      text-transform: uppercase;
+      font-size: 0.85rem;
+      margin-bottom: 3px;
+      border-bottom: 1px solid #000000;
+      padding-bottom: 2px;
+    }
+
+    /* Play Calling Grid */
+    .controls-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 0;
+    }
+
+    .play-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      flex: 1;
+    }
+
+    /* Large, tap-friendly monochrome buttons */
+    .btn {
+      background-color: #FFFFFF;
+      color: #000000;
+      border: 3px solid #000000;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 1.05rem;
+      font-weight: bold;
+      padding: 10px 6px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      line-height: 1.15;
+    }
+
+    .btn:active:not(:disabled) {
+      background-color: #000000;
+      color: #FFFFFF;
+    }
+
+    .btn:disabled {
+      border-style: dashed;
+      border-color: #555555;
+      color: #555555;
+      background-color: #FFFFFF;
+      cursor: not-allowed;
+    }
+
+    .btn-sub {
+      font-size: 0.78rem;
+      font-weight: normal;
+      margin-top: 2px;
+    }
+
+    .btn-invert {
+      background-color: #000000;
+      color: #FFFFFF;
+    }
+
+    .btn-invert:active:not(:disabled) {
+      background-color: #FFFFFF;
+      color: #000000;
+    }
+
+    .btn-full {
+      width: 100%;
+      flex: 1;
+      font-size: 1.25rem;
+    }
+
+    /* Footer with New Game */
+    .footer-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .btn-small {
+      border: 2px solid #000000;
+      padding: 6px 14px;
+      font-size: 0.9rem;
+      background-color: #FFFFFF;
+      color: #000000;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    .btn-small:active {
+      background-color: #000000;
+      color: #FFFFFF;
+    }
+
+    .legend {
+      font-family: "Courier New", Courier, monospace;
+      font-size: 0.78rem;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <!-- Scoreboard -->
+    <div class="scoreboard">
+      <div class="score-row">
+        <span>YOU: <span id="score-you">0</span></span>
+        <span>CPU: <span id="score-cpu">0</span></span>
+      </div>
+      <div class="meta-row">
+        <span id="quarter-display">QTR 1</span>
+        <span id="clock-display">TIME: 15:00</span>
+      </div>
+      <div class="status-row">
+        <span id="down-display">1st &amp; 10</span>
+        <span id="ball-pos-display">BALL: OWN 25</span>
+      </div>
+    </div>
+
+    <!-- Top-Down Crisp SVG Field -->
+    <div class="field-container">
+      <svg id="field-svg" viewBox="0 0 600 110" xmlns="http://www.w3.org/2000/svg" aria-label="Football field">
+        <!-- Outer Field Boundary (100 yards = 500px, x=50 to x=550; Endzones = 50px each) -->
+        <rect x="0" y="0" width="600" height="110" fill="#FFFFFF" stroke="#000000" stroke-width="3"/>
+
+        <!-- Left End Zone (YOU) -->
+        <rect x="0" y="0" width="50" height="110" fill="#FFFFFF" stroke="#000000" stroke-width="2"/>
+        <text x="25" y="55" font-family="Courier New, monospace" font-size="14" font-weight="bold" text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 25 55)" fill="#000000">YOU</text>
+
+        <!-- Right End Zone (CPU) -->
+        <rect x="550" y="0" width="50" height="110" fill="#000000" stroke="#000000" stroke-width="2"/>
+        <text x="575" y="55" font-family="Courier New, monospace" font-size="14" font-weight="bold" text-anchor="middle" dominant-baseline="middle" transform="rotate(90 575 55)" fill="#FFFFFF">CPU</text>
+
+        <!-- Yard Lines (every 10 yards) -->
+        <g id="yard-lines" stroke="#000000" stroke-width="1"></g>
+
+        <!-- Yard Numbers -->
+        <g id="yard-numbers" font-family="Courier New, monospace" font-size="11" font-weight="bold" fill="#000000" text-anchor="middle"></g>
+
+        <!-- First Down Marker (dashed thick line) -->
+        <line id="first-down-line" x1="225" y1="0" x2="225" y2="110" stroke="#000000" stroke-width="3" stroke-dasharray="6,4"/>
+
+        <!-- Line of Scrimmage (solid thick line) -->
+        <line id="los-line" x1="175" y1="0" x2="175" y2="110" stroke="#000000" stroke-width="3"/>
+
+        <!-- Ball Icon (clear 'O' / Football shape) -->
+        <g id="ball-marker" transform="translate(175, 55)">
+          <ellipse cx="0" cy="0" rx="11" ry="7" fill="#000000" stroke="#FFFFFF" stroke-width="2"/>
+          <line x1="-4" y1="0" x2="4" y2="0" stroke="#FFFFFF" stroke-width="1.5"/>
+          <line x1="-2" y1="-2" x2="-2" y2="2" stroke="#FFFFFF" stroke-width="1"/>
+          <line x1="2" y1="-2" x2="2" y2="2" stroke="#FFFFFF" stroke-width="1"/>
+        </g>
+      </svg>
+    </div>
+
+    <!-- Play-by-Play Result Box -->
+    <div class="result-box">
+      <div class="result-title" id="result-header">KICKOFF</div>
+      <div id="result-text">You start with the ball at OWN 25. Call your first play below.</div>
+    </div>
+
+    <!-- Interactive Controls -->
+    <div class="controls-area">
+      <!-- Standard Play Calling Grid -->
+      <div class="play-grid" id="play-grid">
+        <button class="btn" id="btn-run-left" onclick="callPlay('run_left')">
+          RUN LEFT
+          <span class="btn-sub">Safe / Short</span>
+        </button>
+        <button class="btn" id="btn-run-mid" onclick="callPlay('run_mid')">
+          RUN MIDDLE
+          <span class="btn-sub">Steady Gain</span>
+        </button>
+        <button class="btn" id="btn-short-pass" onclick="callPlay('short_pass')">
+          SHORT PASS
+          <span class="btn-sub">Moderate Risk</span>
+        </button>
+        <button class="btn" id="btn-deep-pass" onclick="callPlay('deep_pass')">
+          DEEP PASS
+          <span class="btn-sub">High Risk / Big</span>
+        </button>
+        <button class="btn" id="btn-fg" onclick="callPlay('fg')">
+          FIELD GOAL
+          <span class="btn-sub" id="fg-sub">Need &le; 45 yds</span>
+        </button>
+        <button class="btn" id="btn-punt" onclick="callPlay('punt')">
+          PUNT
+          <span class="btn-sub">Flip Field</span>
+        </button>
+      </div>
+
+      <!-- Single Continue Button (shown after CPU drive summary) -->
+      <button class="btn btn-invert btn-full hidden" id="btn-next-drive" onclick="startNextDrive()">
+        START NEXT DRIVE
+      </button>
+
+      <!-- Game Over Button -->
+      <button class="btn btn-invert btn-full hidden" id="btn-play-again" onclick="resetGame()">
+        PLAY AGAIN
+      </button>
+    </div>
+
+    <!-- Footer Bar -->
+    <div class="footer-bar">
+      <span class="legend">LOS: | &nbsp; 1st: : &nbsp; Ball: O</span>
+      <button class="btn-small" onclick="resetGame()">NEW GAME</button>
+    </div>
+  </div>
+
+  <script>
+    // Game State
+    var state = {
+      scoreYou: 0,
+      scoreCpu: 0,
+      quarter: 1,
+      timeSec: 900, // 15:00 per quarter
+      down: 1,
+      yardsToGo: 10,
+      ballPos: 25, // 0 = OWN goal line, 100 = OPP goal line
+      firstDownPos: 35,
+      mode: 'offense', // 'offense' | 'cpu_summary' | 'gameover'
+      lastHeader: 'KICKOFF',
+      lastText: 'You start with the ball at OWN 25. Call your first play below.'
+    };
+
+    // Utility: random integer inclusive
+    function randInt(min, max) {
+      return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    // Format clock MM:SS
+    function formatClock(sec) {
+      if (sec < 0) sec = 0;
+      var m = Math.floor(sec / 60);
+      var s = sec % 60;
+      return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+    }
+
+    // Format yard line string
+    function formatYardLine(pos) {
+      if (pos <= 0) return 'OWN GOAL';
+      if (pos >= 100) return 'OPP GOAL';
+      if (pos === 50) return 'MIDFIELD 50';
+      if (pos < 50) return 'OWN ' + pos;
+      return 'OPP ' + (100 - pos);
+    }
+
+    // Format Down & Distance
+    function formatDown(down, toGo, pos) {
+      var suffix = ['st', 'nd', 'rd', 'th'][down - 1] || 'th';
+      if (pos + toGo >= 100) {
+        return down + suffix + ' & GOAL';
+      }
+      return down + suffix + ' & ' + toGo;
+    }
+
+    // Draw static SVG yard lines and numbers once on load
+    function initFieldSVG() {
+      var linesGroup = document.getElementById('yard-lines');
+      var numsGroup = document.getElementById('yard-numbers');
+      linesGroup.innerHTML = '';
+      numsGroup.innerHTML = '';
+
+      for (var yd = 10; yd <= 90; yd += 10) {
+        var x = 50 + yd * 5;
+        var line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', x);
+        line.setAttribute('y1', '0');
+        line.setAttribute('x2', x);
+        line.setAttribute('y2', '110');
+        if (yd === 50) {
+          line.setAttribute('stroke-width', '2');
+        }
+        linesGroup.appendChild(line);
+
+        var label = yd <= 50 ? yd : 100 - yd;
+        var txtTop = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        txtTop.setAttribute('x', x);
+        txtTop.setAttribute('y', '14');
+        txtTop.textContent = label;
+        numsGroup.appendChild(txtTop);
+
+        var txtBot = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        txtBot.setAttribute('x', x);
+        txtBot.setAttribute('y', '104');
+        txtBot.textContent = label;
+        numsGroup.appendChild(txtBot);
+      }
+    }
+
+    // Advance game clock
+    function burnClock(seconds) {
+      state.timeSec -= seconds;
+      if (state.timeSec <= 0) {
+        if (state.quarter < 4) {
+          state.quarter += 1;
+          state.timeSec = 900;
+          return ' [End of Qtr ' + (state.quarter - 1) + ']';
+        } else {
+          state.timeSec = 0;
+          state.mode = 'gameover';
+          return ' [FINAL WHISTLE]';
+        }
+      }
+      return '';
+    }
+
+    // Simulate automatic CPU drive cleanly in a single summary
+    function simulateCpuDrive(startPos, reasonText) {
+      var cpuBurn = randInt(90, 180);
+      var clockNote = burnClock(cpuBurn);
+
+      var roll = Math.random();
+      var summary = reasonText + ' ';
+
+      // Slightly higher CPU scoring chance if user turned it over with bad field position
+      var bonus = startPos >= 55 ? 0.12 : (startPos >= 40 ? 0.05 : 0);
+
+      if (roll < 0.24 + bonus) {
+        state.scoreCpu += 7;
+        summary += 'CPU drives for a TOUCHDOWN (+7).';
+      } else if (roll < 0.42 + bonus) {
+        state.scoreCpu += 3;
+        summary += 'CPU kicks a FIELD GOAL (+3).';
+      } else if (roll < 0.54) {
+        summary += 'CPU turns the ball over on a fumble!';
+      } else {
+        summary += 'Defense holds! CPU is forced to punt.';
+      }
+
+      summary += clockNote;
+
+      if (state.mode === 'gameover') {
+        finishGame(summary);
+      } else {
+        state.mode = 'cpu_summary';
+        state.lastHeader = 'CPU DRIVE RESULT';
+        state.lastText = summary;
+      }
+      render();
+    }
+
+    // Handle final game state
+    function finishGame(extraText) {
+      state.mode = 'gameover';
+      state.lastHeader = 'GAME OVER';
+      var verdict = '';
+      if (state.scoreYou > state.scoreCpu) {
+        verdict = 'YOU WIN! Final: ' + state.scoreYou + ' - ' + state.scoreCpu + '.';
+      } else if (state.scoreCpu > state.scoreYou) {
+        verdict = 'CPU WINS. Final: ' + state.scoreYou + ' - ' + state.scoreCpu + '.';
+      } else {
+        verdict = 'IT IS A TIE! Final: ' + state.scoreYou + ' - ' + state.scoreCpu + '.';
+      }
+      state.lastText = (extraText ? extraText + ' ' : '') + verdict;
+    }
+
+    // Reset possession to player after CPU drive
+    function startNextDrive() {
+      state.ballPos = 25;
+      state.down = 1;
+      state.yardsToGo = 10;
+      state.firstDownPos = 35;
+      state.mode = 'offense';
+      state.lastHeader = 'YOUR DRIVE';
+      state.lastText = 'Ball spotted at OWN 25. 1st & 10.';
+      render();
+    }
+
+    // Process outcome of yardage play
+    function applyYards(yards, desc) {
+      var timeUsed = randInt(25, 45);
+      var clockNote = burnClock(timeUsed);
+      state.ballPos += yards;
+
+      if (state.ballPos >= 100) {
+        state.ballPos = 100;
+        state.scoreYou += 7;
+        if (state.mode === 'gameover') {
+          finishGame(desc + ' TOUCHDOWN! (+7)' + clockNote);
+          render();
+          return;
+        }
+        simulateCpuDrive(25, desc + ' TOUCHDOWN! (+7)' + clockNote);
+        return;
+      }
+
+      if (state.ballPos <= 0) {
+        state.ballPos = 0;
+        state.scoreCpu += 2;
+        if (state.mode === 'gameover') {
+          finishGame(desc + ' SAFETY! CPU gets 2.' + clockNote);
+          render();
+          return;
+        }
+        simulateCpuDrive(30, desc + ' SAFETY! CPU gets 2.' + clockNote);
+        return;
+      }
+
+      if (state.mode === 'gameover') {
+        finishGame(desc + clockNote);
+        render();
+        return;
+      }
+
+      // Check for first down
+      if (state.ballPos >= state.firstDownPos) {
+        state.down = 1;
+        state.yardsToGo = Math.min(10, 100 - state.ballPos);
+        state.firstDownPos = state.ballPos + state.yardsToGo;
+        state.lastHeader = 'FIRST DOWN!';
+        state.lastText = desc + ' FIRST DOWN at ' + formatYardLine(state.ballPos) + '.' + clockNote;
+      } else {
+        state.yardsToGo = state.firstDownPos - state.ballPos;
+        if (state.down >= 4) {
+          simulateCpuDrive(100 - state.ballPos, desc + ' Turnover on downs.' + clockNote);
+          return;
+        }
+        state.down += 1;
+        state.lastHeader = 'PLAY RESULT';
+        state.lastText = desc + clockNote;
+      }
+
+      render();
+    }
+
+    // Main play-calling dispatcher
+    function callPlay(playType) {
+      if (state.mode !== 'offense') return;
+
+      var r = Math.random();
+
+      if (playType === 'run_left') {
+        if (r < 0.03) {
+          var clk = burnClock(randInt(20, 35));
+          simulateCpuDrive(100 - state.ballPos, 'Run Left: FUMBLE! CPU recovers.' + clk);
+          return;
+        }
+        var yds = r < 0.2 ? randInt(-2, 1) : (r < 0.85 ? randInt(2, 6) : randInt(7, 14));
+        var msg = yds >= 0 ? 'Run Left for ' + yds + ' yd' + (yds === 1 ? '' : 's') + '.' : 'Run Left stopped for ' + yds + ' yds.';
+        applyYards(yds, msg);
+      }
+      else if (playType === 'run_mid') {
+        if (r < 0.02) {
+          var clk2 = burnClock(randInt(20, 35));
+          simulateCpuDrive(100 - state.ballPos, 'Run Middle: FUMBLE! CPU recovers.' + clk2);
+          return;
+        }
+        var yds2 = r < 0.15 ? randInt(-1, 1) : (r < 0.9 ? randInt(2, 5) : randInt(6, 11));
+        var msg2 = yds2 >= 0 ? 'Run Middle for ' + yds2 + ' yd' + (yds2 === 1 ? '' : 's') + '.' : 'Run Middle loss of ' + Math.abs(yds2) + ' yd.';
+        applyYards(yds2, msg2);
+      }
+      else if (playType === 'short_pass') {
+        if (r < 0.06) {
+          var clk3 = burnClock(randInt(15, 25));
+          simulateCpuDrive(100 - state.ballPos, 'Short Pass INTERCEPTED! CPU takes over.' + clk3);
+          return;
+        }
+        if (r < 0.36) {
+          // Incomplete pass
+          var clkInc = burnClock(randInt(10, 18));
+          if (state.mode === 'gameover') {
+            finishGame('Short Pass incomplete.' + clkInc);
+            render();
+            return;
+          }
+          if (state.down >= 4) {
+            simulateCpuDrive(100 - state.ballPos, 'Short Pass incomplete. Turnover on downs.' + clkInc);
+            return;
+          }
+          state.down += 1;
+          state.lastHeader = 'INCOMPLETE';
+          state.lastText = 'Short Pass incomplete. ' + formatDown(state.down, state.yardsToGo, state.ballPos) + '.' + clkInc;
+          render();
+          return;
+        }
+        var yds3 = r < 0.88 ? randInt(4, 11) : randInt(12, 18);
+        applyYards(yds3, 'Short Pass complete for ' + yds3 + ' yds!');
+      }
+      else if (playType === 'deep_pass') {
+        if (r < 0.16) {
+          var clk4 = burnClock(randInt(20, 30));
+          simulateCpuDrive(100 - state.ballPos, 'Deep Pass INTERCEPTED! CPU gets the ball.' + clk4);
+          return;
+        }
+        if (r < 0.56) {
+          var clkInc2 = burnClock(randInt(12, 20));
+          if (state.mode === 'gameover') {
+            finishGame('Deep Pass incomplete.' + clkInc2);
+            render();
+            return;
+          }
+          if (state.down >= 4) {
+            simulateCpuDrive(100 - state.ballPos, 'Deep Pass incomplete. Turnover on downs.' + clkInc2);
+            return;
+          }
+          state.down += 1;
+          state.lastHeader = 'INCOMPLETE';
+          state.lastText = 'Deep Pass incomplete. ' + formatDown(state.down, state.yardsToGo, state.ballPos) + '.' + clkInc2;
+          render();
+          return;
+        }
+        var yds4 = r < 0.85 ? randInt(18, 34) : randInt(35, 55);
+        applyYards(yds4, 'Deep Pass COMPLETE for ' + yds4 + ' yds!');
+      }
+      else if (playType === 'fg') {
+        var distToEndzone = 100 - state.ballPos;
+        if (distToEndzone > 45) return; // Guard
+        var kickDist = distToEndzone + 17; // Add 10 yd endzone + 7 yd snap
+        var makeChance = Math.max(0.25, 0.96 - (kickDist - 25) * 0.017);
+        var clkFg = burnClock(randInt(10, 20));
+
+        if (Math.random() < makeChance) {
+          state.scoreYou += 3;
+          if (state.mode === 'gameover') {
+            finishGame(kickDist + '-yard Field Goal is GOOD! (+3)' + clkFg);
+            render();
+            return;
+          }
+          simulateCpuDrive(25, kickDist + '-yard Field Goal is GOOD! (+3)' + clkFg);
+        } else {
+          if (state.mode === 'gameover') {
+            finishGame(kickDist + '-yard Field Goal MISSED.' + clkFg);
+            render();
+            return;
+          }
+          simulateCpuDrive(Math.max(20, distToEndzone), kickDist + '-yard Field Goal MISSED.' + clkFg);
+        }
+      }
+      else if (playType === 'punt') {
+        var puntYds = randInt(34, 50);
+        var landPos = state.ballPos + puntYds;
+        var cpuStart = landPos >= 100 ? 20 : Math.max(10, 100 - landPos);
+        var clkP = burnClock(randInt(15, 25));
+        simulateCpuDrive(cpuStart, 'Punt travels ' + puntYds + ' yds. CPU starts deep.' + clkP);
+      }
+    }
+
+    // Reset full game
+    function resetGame() {
+      state.scoreYou = 0;
+      state.scoreCpu = 0;
+      state.quarter = 1;
+      state.timeSec = 900;
+      state.down = 1;
+      state.yardsToGo = 10;
+      state.ballPos = 25;
+      state.firstDownPos = 35;
+      state.mode = 'offense';
+      state.lastHeader = 'KICKOFF';
+      state.lastText = 'You start with the ball at OWN 25. Call your first play below.';
+      render();
+    }
+
+    // Render UI to DOM
+    function render() {
+      document.getElementById('score-you').textContent = state.scoreYou;
+      document.getElementById('score-cpu').textContent = state.scoreCpu;
+      document.getElementById('quarter-display').textContent = 'QTR ' + state.quarter;
+      document.getElementById('clock-display').textContent = 'TIME: ' + formatClock(state.timeSec);
+      document.getElementById('down-display').textContent = state.mode === 'offense'
+        ? formatDown(state.down, state.yardsToGo, state.ballPos)
+        : (state.mode === 'gameover' ? 'FINAL' : 'CPU DRIVE');
+      document.getElementById('ball-pos-display').textContent = 'BALL: ' + formatYardLine(state.ballPos);
+
+      // Update SVG field markers
+      var losX = 50 + (state.ballPos * 5);
+      var fdX = 50 + (Math.min(100, state.firstDownPos) * 5);
+
+      var losLine = document.getElementById('los-line');
+      losLine.setAttribute('x1', losX);
+      losLine.setAttribute('x2', losX);
+
+      var fdLine = document.getElementById('first-down-line');
+      fdLine.setAttribute('x1', fdX);
+      fdLine.setAttribute('x2', fdX);
+      fdLine.setAttribute('visibility', state.firstDownPos >= 100 ? 'hidden' : 'visible');
+
+      var ball = document.getElementById('ball-marker');
+      ball.setAttribute('transform', 'translate(' + losX + ', 55)');
+
+      // Update Result Box
+      document.getElementById('result-header').textContent = state.lastHeader;
+      document.getElementById('result-text').textContent = state.lastText;
+
+      // Toggle Button Views
+      var playGrid = document.getElementById('play-grid');
+      var btnNext = document.getElementById('btn-next-drive');
+      var btnAgain = document.getElementById('btn-play-again');
+
+      if (state.mode === 'offense') {
+        playGrid.classList.remove('hidden');
+        btnNext.classList.add('hidden');
+        btnAgain.classList.add('hidden');
+
+        // Enable Field Goal only within 45 yards of opponent end zone
+        var dist = 100 - state.ballPos;
+        var fgBtn = document.getElementById('btn-fg');
+        var fgSub = document.getElementById('fg-sub');
+        if (dist <= 45) {
+          fgBtn.disabled = false;
+          fgSub.textContent = (dist + 17) + ' yd attempt';
+        } else {
+          fgBtn.disabled = true;
+          fgSub.textContent = 'Need <= 45 yds';
+        }
+      } else if (state.mode === 'cpu_summary') {
+        playGrid.classList.add('hidden');
+        btnNext.classList.remove('hidden');
+        btnAgain.classList.add('hidden');
+      } else {
+        playGrid.classList.add('hidden');
+        btnNext.classList.add('hidden');
+        btnAgain.classList.remove('hidden');
+      }
+    }
+
+    // Boot
+    window.onload = function () {
+      initFieldSVG();
+      render();
+    };
+  </script>
+</body>
+</html>
