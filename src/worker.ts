@@ -382,7 +382,8 @@ export default {
             el("a", 'class="home-action" href="/tic-tac-toe.html"', el("span", 'class="home-action-icon"', "×") + el("strong", "", "Tic Tac Toe") + el("span", "", "Play a quick match")) +
             el("a", 'class="home-action" href="/eink-life.html"', el("span", 'class="home-action-icon"', "✦") + el("strong", "", "Life Sim") + el("span", "", "Build your own life")) +
             el("a", 'class="home-action" href="/cookies"', el("span", 'class="home-action-icon"', "●") + el("strong", "", "Cookie Clicker") + el("span", "", "Bake and upgrade")) +
-            el("a", 'class="home-action" href="/kindle_football.html"', el("span", 'class="home-action-icon"', "🏈") + el("strong", "", "Kindle Bowl") + el("span", "", "Make field goals and touchdowns"))
+            el("a", 'class="home-action" href="/kindle_football.html"', el("span", 'class="home-action-icon"', "🏈") + el("strong", "", "Kindle Bowl") + el("span", "", "Make field goals and touchdowns")) +
+            el("a", 'class="home-action" href="/kindle_e_ink_basketball.html"', el("span", 'class="home-action-icon"', "🏀") + el("strong", "", "Kindle Hoops") + el("span", "", "Shoot and pass the ball"))
           )
         ) +
         el("section", 'class="home-section home-more"',
